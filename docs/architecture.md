@@ -129,12 +129,12 @@ Linux 的 `about_to_wait` 每轮泵送 GTK 事件，并以 `ControlFlow::WaitUnt
 
 ## 10. 版本与发布
 
-- `dytes.json` 是发布版本的事实源，当前 `1.0.7`。
+- `dytes.json` 是发布版本的事实源，当前 `1.0.8`；其 `type` 为 `core`，决定了远程前缀为 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）。
 - `Cargo.toml` 的 `version` 必须与之一致；`screen --version` 使用 `env!("CARGO_PKG_VERSION")`。
 - `.github/workflows/release.yml` 由 `v*` tag 触发：
   1. `prepare` 校验 tag、`Cargo.toml`、`dytes.json` 三者一致；
   2. `quality` 运行 `cargo fmt --all -- --check`、`cargo clippy --all-targets --locked -- -D warnings`、`cargo test --locked`；
-  3. `publish` 在 Linux / Windows / macOS 上 `cargo build --release --locked`，按 `platform-exports` 上传到 `app/screen/<version>/<platform>/`，同时上传清单到 `app/screen/dytes.json`。
+  3. `publish` 在 Linux / Windows / macOS 上 `cargo build --release --locked`，按 `platform-exports` 上传到 `core/screen/<version>/<platform>/`，同时上传清单到 `core/screen/dytes.json`。
 
 ## 11. 测试
 

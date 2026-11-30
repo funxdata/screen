@@ -1,6 +1,6 @@
 {
   "name": "screen",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "desktop shell for digital signage",
   "keywords": [
     "screen",
@@ -8,7 +8,7 @@
     "window"
   ],
   "author": "funxdata",
-  "type": "app",
+  "type": "core",
   "license": "MIT",
   "platform-exports": {
     "linux": {

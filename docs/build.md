@@ -91,13 +91,13 @@ cargo test
 
 发布步骤：
 
-1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.7`）。
+1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.8`）。
 2. 本地执行第 5 节的三项检查，并跑一次 `cargo build --release --locked`。
 3. 打 tag 并推送：
 
    ```bash
-   git tag v1.0.7
-   git push origin v1.0.7
+   git tag v1.0.8
+   git push origin v1.0.8
    ```
 
 `release.yml` 依次执行：
@@ -106,15 +106,17 @@ cargo test
 - `quality`：fmt / clippy / test；
 - `publish`：三平台矩阵构建并上传。
 
+上传前缀由 `dytes.json` 的 `type` 决定：`core` → `core/`，`app` → `app/`。本包为 `core`，因此 `dytes install core screen` 读取 `core/screen/dytes.json`。
+
 上传位置由 `dytes.json` 的 `platform-exports` 决定：
 
 | 平台 | 源文件 | 目标名 | 线上目录 |
 | --- | --- | --- | --- |
-| Linux | `target/release/screen` | `screen.bin` | `app/screen/<version>/linux/` |
-| Windows | `target/release/screen.exe` | `screen.exe` | `app/screen/<version>/windows/` |
-| macOS | `target/release/screen` | `screen.app` | `app/screen/<version>/macos/` |
+| Linux | `target/release/screen` | `screen.bin` | `core/screen/<version>/linux/` |
+| Windows | `target/release/screen.exe` | `screen.exe` | `core/screen/<version>/windows/` |
+| macOS | `target/release/screen` | `screen.app` | `core/screen/<version>/macos/` |
 
-清单上传到 `app/screen/dytes.json`。上传使用仓库 secrets：`UPYUN_API_KEY`、`UPYUN_API_SECRET`、`UPYUN_BUCKET`。
+清单上传到 `core/screen/dytes.json`。上传使用仓库 secrets：`UPYUN_API_KEY`、`UPYUN_API_SECRET`、`UPYUN_BUCKET`。
 
 普通 push 到 `main` 不会发布。
 

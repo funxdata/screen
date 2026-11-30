@@ -135,7 +135,7 @@ jobs:
           aws_secret_access_key: ${{ secrets.UPYUN_API_SECRET }}
           aws_bucket: ${{ secrets.UPYUN_BUCKET }}
           source_dir: upload
-          destination_dir: app/${{ needs.prepare.outputs.name }}/${{ needs.prepare.outputs.version }}/${{ matrix.platform }}
+          destination_dir: core/${{ needs.prepare.outputs.name }}/${{ needs.prepare.outputs.version }}/${{ matrix.platform }}
           endpoint: https://s3.api.upyun.com
 
       - name: Upload manifest
@@ -145,5 +145,5 @@ jobs:
           aws_secret_access_key: ${{ secrets.UPYUN_API_SECRET }}
           aws_bucket: ${{ secrets.UPYUN_BUCKET }}
           source_dir: manifest
-          destination_dir: app/${{ needs.prepare.outputs.name }}
+          destination_dir: core/${{ needs.prepare.outputs.name }}
           endpoint: https://s3.api.upyun.com

@@ -11,7 +11,7 @@ description: 构建 screen 的 release 产物、核对版本、打 tag 发布并
 
 `dytes.json` 是发布版本的事实源：
 
-- `dytes.json` 的 `version`（当前 `1.0.7`）；
+- `dytes.json` 的 `version`（当前 `1.0.8`）；
 - `Cargo.toml` 的 `[package].version`；
 - `screen --version` 由 `env!("CARGO_PKG_VERSION")` 自动跟随，无需手改。
 
@@ -56,8 +56,8 @@ Windows release 无控制台，`println!` 不可见，改看 `logs/screen.log`�
 发布由 `.github/workflows/release.yml` 在推送 `v*` tag 时触发：
 
 ```bash
-git tag v1.0.7
-git push origin v1.0.7
+git tag v1.0.8
+git push origin v1.0.8
 ```
 
 流程：
@@ -72,11 +72,11 @@ git push origin v1.0.7
 
 | 平台 | 产物 | 线上目录 |
 | --- | --- | --- |
-| Linux | `screen.bin` | `app/screen/<version>/linux/` |
-| Windows | `screen.exe` | `app/screen/<version>/windows/` |
-| macOS | `screen.app` | `app/screen/<version>/macos/` |
+| Linux | `screen.bin` | `core/screen/<version>/linux/` |
+| Windows | `screen.exe` | `core/screen/<version>/windows/` |
+| macOS | `screen.app` | `core/screen/<version>/macos/` |
 
-清单上传到 `app/screen/dytes.json`。使用 secrets：`UPYUN_API_KEY`、`UPYUN_API_SECRET`、`UPYUN_BUCKET`。
+清单上传到 `core/screen/dytes.json`。`type` 决定远程前缀（`core` → `core/`），本包为 `core`。使用 secrets：`UPYUN_API_KEY`、`UPYUN_API_SECRET`、`UPYUN_BUCKET`。
 
 ## 检查清单
 
