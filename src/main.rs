@@ -7,12 +7,9 @@ mod platform;
 use clap::{Parser, Subcommand};
 use core::app::App;
 use core::pid::{self, PidManager};
-use core::{logging, paths};
+use core::{config, logging, paths};
 use std::path::PathBuf;
 use winit::event_loop::EventLoop;
-
-/// 页面地址的默认值（与 dytes 包一致）。
-const DEFAULT_URL: &str = "https://www.funxdata.com/";
 
 #[derive(Parser)]
 #[command(
@@ -28,7 +25,7 @@ struct Args {
     #[arg(long, global = true, value_name = "DIR")]
     work_dir: Option<PathBuf>,
 
-    /// 页面地址（也可用 SCREEN_URL），默认 https://www.funxdata.com/
+    /// 页面地址（也可用 SCREEN_URL）；默认加载本地 web/index.html
     #[arg(long, global = true, value_name = "URL")]
     url: Option<String>,
 }
@@ -43,23 +40,26 @@ enum Commands {
     Stop,
 }
 
-fn resolve_url(cli: Option<String>) -> Result<String, String> {
-    let url = cli
-        .or_else(|| {
-            std::env::var("SCREEN_URL")
-                .ok()
-                .filter(|value| !value.trim().is_empty())
-        })
-        .unwrap_or_else(|| DEFAULT_URL.to_string());
+/// 解析显式页面地址；未提供时返回 `None`，交给 `screen.json` / 本地项目解析。
+fn resolve_url(cli: Option<String>) -> Result<Option<String>, String> {
+    let url = cli.or_else(|| {
+        std::env::var("SCREEN_URL")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+    });
+
+    let Some(url) = url else {
+        return Ok(None);
+    };
 
     let url = url.trim().to_string();
     if !application::browser::is_supported_url(&url) {
         return Err(format!("不支持的页面地址: {url}（仅支持 http/https）"));
     }
-    Ok(url)
+    Ok(Some(url))
 }
 
-fn run_app(debug: bool, work_dir: PathBuf, url: String) -> i32 {
+fn run_app(debug: bool, work_dir: PathBuf, url: Option<String>) -> i32 {
     if let Err(err) = logging::init(&work_dir) {
         eprintln!("日志初始化失败: {err}");
     }
@@ -70,9 +70,15 @@ fn run_app(debug: bool, work_dir: PathBuf, url: String) -> i32 {
         if debug { "debug" } else { "start" }
     ));
     logging::info(format!("工作目录: {}", work_dir.display()));
-    logging::info(format!("页面地址: {url}"));
 
-    let mut pid_manager = PidManager::new(work_dir);
+    let startup = config::prepare(&work_dir, url);
+    match (&startup.error, startup.url.is_empty()) {
+        (Some(err), _) => logging::error(format!("启动配置不可用: {err}")),
+        (None, false) => logging::info(format!("页面地址: {}", startup.url)),
+        (None, true) => logging::warn("页面地址为空"),
+    }
+
+    let mut pid_manager = PidManager::new(work_dir, startup.port);
     if let Err(err) = pid_manager.acquire() {
         logging::error(err.to_string());
         eprintln!("{err}");
@@ -99,10 +105,15 @@ fn run_app(debug: bool, work_dir: PathBuf, url: String) -> i32 {
         }
     };
 
-    let mut app = App::new(debug, url, pid_manager);
-    if let Err(err) = app.start_runtime() {
-        logging::error(format!("启动 cyctron 失败: {err}"));
-        app.set_runtime_error(err);
+    let mut app = App::new(debug, startup, pid_manager);
+    if !app.has_startup_error() {
+        if let Err(err) = app.start_runtime() {
+            logging::error(format!("启动 cyctron 失败: {err}"));
+            // 显式指定外部页面时，cyctron 失败只告警，不阻断加载。
+            if app.is_local() {
+                app.set_runtime_error(err);
+            }
+        }
     }
 
     let code = match event_loop.run_app(&mut app) {
@@ -234,7 +245,8 @@ mod tests {
     }
 
     #[test]
-    fn default_url_is_supported() {
-        assert!(application::browser::is_supported_url(DEFAULT_URL));
+    fn no_explicit_url_uses_local_config() {
+        // 未传 --url / SCREEN_URL 时不回退到公网地址，交给 screen.json 解析。
+        assert_eq!(resolve_url(None).unwrap(), None);
     }
 }

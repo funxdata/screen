@@ -1,6 +1,6 @@
 [package]
 name = "screen"
-version = "1.0.8"
+version = "1.0.9"
 edition = "2021"
 
 [dependencies]
@@ -8,6 +8,9 @@ clap = { version = "4.5.58", features = ["derive"] }
 wry = { version = "0.54.2", features = ["devtools"] }
 winit = "0.30.12"
 libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+# preserve_order 让 dependencies-web 保持 dytes.json 的书写顺序。
+serde_json = { version = "1", features = ["preserve_order"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"

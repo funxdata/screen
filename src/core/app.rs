@@ -1,5 +1,7 @@
 use crate::application::browser;
+use crate::core::config::{self, Startup};
 use crate::core::logging;
+use crate::core::net;
 use crate::core::pid::{self, CyctronEvent, PidManager};
 use crate::platform;
 use std::time::{Duration, Instant};
@@ -13,11 +15,28 @@ use wry::WebView;
 /// 子进程状态轮询间隔。事件循环本身以约 60Hz 唤醒，轮询做节流。
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
+/// 等待本地服务就绪的上限。
+const READY_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// 本地服务探测间隔。
+const READY_INTERVAL: Duration = Duration::from_millis(100);
+
+/// 等待本地 cyctron 就绪后再加载的页面。
+struct PendingLoad {
+    url: String,
+    deadline: Instant,
+    next_probe: Instant,
+    /// 是否需要确认 cyctron 返回了 screen 生成的入口。
+    verify_entry: bool,
+    started: Instant,
+}
+
 pub struct App {
     window: Option<Window>,
     webview: Option<WebView>,
     debug: bool,
-    url: String,
+    startup: Startup,
+    pending: Option<PendingLoad>,
     pid: PidManager,
     runtime_error: Option<String>,
     /// 启动后仍有几帧需要主动聚焦（只做一次，帮助窗口拿到键盘焦点）。
@@ -28,12 +47,13 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(debug: bool, url: String, pid: PidManager) -> Self {
+    pub fn new(debug: bool, startup: Startup, pid: PidManager) -> Self {
         Self {
             window: None,
             webview: None,
             debug,
-            url,
+            startup,
+            pending: None,
             pid,
             runtime_error: None,
             focus_frames: 5,
@@ -45,6 +65,15 @@ impl App {
     /// 启动本地运行时。失败时记录错误，窗口仍会打开并显示错误页。
     pub fn start_runtime(&mut self) -> Result<(), String> {
         self.pid.start_cyctron()
+    }
+
+    pub fn has_startup_error(&self) -> bool {
+        self.startup.error.is_some()
+    }
+
+    /// 当前页面是否由本地 cyctron 提供。
+    pub fn is_local(&self) -> bool {
+        self.startup.local
     }
 
     pub fn set_runtime_error(&mut self, message: String) {
@@ -84,6 +113,7 @@ impl App {
     }
 
     fn show_error(&mut self, message: &str) {
+        self.pending = None;
         let Some(window) = self.window.as_ref() else {
             return;
         };
@@ -91,6 +121,92 @@ impl App {
         match browser::create_error_webview(Some(window), message) {
             Ok(view) => self.webview = Some(view),
             Err(err) => logging::error(err),
+        }
+    }
+
+    /// 开始等待本地服务就绪。
+    fn arm_pending(&mut self) {
+        if !self.startup.local {
+            return;
+        }
+        let now = Instant::now();
+        self.pending = Some(PendingLoad {
+            url: self.startup.url.clone(),
+            deadline: now + READY_TIMEOUT,
+            next_probe: now,
+            verify_entry: self.startup.verify_entry,
+            started: now,
+        });
+    }
+
+    /// 轮询本地服务；就绪后加载页面，超时/自检失败显示错误页。
+    fn poll_pending(&mut self, now: Instant) {
+        let Some(mut pending) = self.pending.take() else {
+            return;
+        };
+
+        if now < pending.next_probe {
+            self.pending = Some(pending);
+            return;
+        }
+
+        let port = self.startup.port;
+        if !net::port_ready(port) {
+            if now >= pending.deadline {
+                let message = format!(
+                    "本地服务在 {} 秒内未就绪（127.0.0.1:{port}），请检查 cyctron 与 logs/screen.log。",
+                    READY_TIMEOUT.as_secs()
+                );
+                logging::error(&message);
+                self.show_error(&message);
+                return;
+            }
+            pending.next_probe = now + READY_INTERVAL;
+            self.pending = Some(pending);
+            return;
+        }
+
+        if pending.verify_entry {
+            match net::http_contains(port, "/index.html", config::INDEX_MARKER) {
+                Ok(true) => {}
+                Ok(false) => {
+                    let message = format!(
+                        "cyctron 未返回 screen 生成的 web/index.html（127.0.0.1:{port}）。\
+                         请升级到支持磁盘入口的 cyctron 版本。"
+                    );
+                    logging::error(&message);
+                    self.show_error(&message);
+                    return;
+                }
+                Err(err) => {
+                    // 端口刚就绪时偶尔读不到响应，继续在超时窗口内重试。
+                    if now >= pending.deadline {
+                        logging::error(format!("本地入口自检失败: {err}"));
+                        self.show_error(&format!("本地入口自检失败: {err}"));
+                        return;
+                    }
+                    logging::warn(format!("本地入口自检重试: {err}"));
+                    pending.next_probe = now + READY_INTERVAL;
+                    self.pending = Some(pending);
+                    return;
+                }
+            }
+        }
+
+        let elapsed = now.saturating_duration_since(pending.started);
+        logging::info(format!(
+            "本地服务就绪（{} ms），加载 {}",
+            elapsed.as_millis(),
+            pending.url
+        ));
+
+        let Some(webview) = self.webview.as_ref() else {
+            return;
+        };
+        if let Err(err) = webview.load_url(&pending.url) {
+            let message = format!("加载页面失败: {err}");
+            logging::error(&message);
+            self.show_error(&message);
         }
     }
 }
@@ -106,10 +222,25 @@ impl ApplicationHandler for App {
             }
         }
 
-        if let Some(error) = self.runtime_error.clone() {
+        if let Some(error) = self
+            .startup
+            .error
+            .clone()
+            .or_else(|| self.runtime_error.clone())
+        {
             self.show_error(&error);
+        } else if self.startup.local {
+            // 先显示占位页，等 cyctron 端口就绪后再加载真实页面。
+            match browser::create_loading_webview(self.window.as_ref()) {
+                Ok(view) => self.webview = Some(view),
+                Err(err) => {
+                    logging::error(&err);
+                    self.show_error(&err);
+                }
+            }
+            self.arm_pending();
         } else {
-            match browser::create_webview(self.window.as_ref(), &self.url, self.debug) {
+            match browser::create_webview(self.window.as_ref(), &self.startup.url, self.debug) {
                 Ok(view) => {
                     if self.debug {
                         view.open_devtools();
@@ -181,13 +312,17 @@ impl ApplicationHandler for App {
         }
 
         let now = Instant::now();
+        self.poll_pending(now);
+
         if now.duration_since(self.last_poll) >= POLL_INTERVAL {
             self.last_poll = now;
             match self.pid.poll(now) {
                 CyctronEvent::Restarted => {
-                    logging::info("cyctron 已恢复，重新加载页面");
-                    if let Some(webview) = self.webview.as_ref() {
-                        let _ = webview.load_url(&self.url);
+                    logging::info("cyctron 已恢复，等待端口就绪后重新加载页面");
+                    if self.startup.local {
+                        self.arm_pending();
+                    } else if let Some(webview) = self.webview.as_ref() {
+                        let _ = webview.load_url(&self.startup.url);
                     }
                 }
                 CyctronEvent::GaveUp => {

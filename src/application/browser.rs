@@ -107,6 +107,16 @@ pub fn create_webview(window: Option<&Window>, url: &str, debug: bool) -> Result
         .map_err(|err| format!("WebView 创建失败: {err}"))
 }
 
+/// 创建本地服务启动期间的占位页。纯本地 HTML，不请求任何外部资源。
+pub fn create_loading_webview(window: Option<&Window>) -> Result<WebView, String> {
+    let window = window.ok_or_else(|| "窗口尚未创建".to_string())?;
+    WebViewBuilder::new()
+        .with_bounds(window_rect(window))
+        .with_html(loading_html())
+        .build(window)
+        .map_err(|err| format!("占位页创建失败: {err}"))
+}
+
 /// 创建内置错误页，避免大屏只剩黑屏。
 pub fn create_error_webview(window: Option<&Window>, message: &str) -> Result<WebView, String> {
     let window = window.ok_or_else(|| "窗口尚未创建".to_string())?;
@@ -115,6 +125,30 @@ pub fn create_error_webview(window: Option<&Window>, message: &str) -> Result<We
         .with_html(error_html(message))
         .build(window)
         .map_err(|err| format!("错误页创建失败: {err}"))
+}
+
+fn loading_html() -> String {
+    r#"<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>screen</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #111; color: #eee; }
+  main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-family: system-ui, sans-serif; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #38d9f5; animation: pulse 1.2s ease-in-out infinite; }
+  p { color: #bbb; font-size: 14px; letter-spacing: .04em; }
+  @keyframes pulse { 50% { opacity: .25; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="dot"></div>
+  <p>正在启动本地服务…</p>
+</main>
+</body>
+</html>"#
+        .to_string()
 }
 
 fn error_html(message: &str) -> String {

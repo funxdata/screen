@@ -80,6 +80,34 @@ pub fn pid_path(work_dir: &Path) -> PathBuf {
     work_dir.join("run.pid")
 }
 
+/// screen 自身的启动配置。
+pub fn screen_config_path(work_dir: &Path) -> PathBuf {
+    work_dir.join("screen.json")
+}
+
+/// 应用清单（`dependencies-web` 的来源）。
+pub fn app_manifest_path(work_dir: &Path) -> PathBuf {
+    work_dir.join("dytes.json")
+}
+
+/// dytes 安装锁文件（记录 Web 包实际落盘的文件）。
+pub fn lock_path(work_dir: &Path) -> PathBuf {
+    work_dir.join("dytes.lock")
+}
+
+/// cyctron 的静态根：`<work-dir>/web`。
+///
+/// cyctron 以进程 CWD 下的 `./web` 作为静态根，因此 screen 启动它时必须把
+/// CWD 设成工作目录。
+pub fn web_root(work_dir: &Path) -> PathBuf {
+    work_dir.join("web")
+}
+
+/// 统一入口文件。
+pub fn index_html_path(work_dir: &Path) -> PathBuf {
+    web_root(work_dir).join("index.html")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

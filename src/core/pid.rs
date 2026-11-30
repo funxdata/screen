@@ -6,7 +6,7 @@
 //! - 托管：`cyctron` 退出后按 1s / 5s / 30s 退避重启，超过上限后停止并交给调用方提示。
 //! - 退出：信号处理器只置位，主循环消费后走统一的 `shutdown()`。
 
-use crate::core::{logging, paths};
+use crate::core::{logging, net, paths};
 use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -108,6 +108,7 @@ pub enum CyctronEvent {
 
 pub struct PidManager {
     work_dir: PathBuf,
+    port: u16,
     child: Option<Child>,
     cyctron: Option<PathBuf>,
     restart_at: Option<Instant>,
@@ -116,9 +117,10 @@ pub struct PidManager {
 }
 
 impl PidManager {
-    pub fn new(work_dir: PathBuf) -> Self {
+    pub fn new(work_dir: PathBuf, port: u16) -> Self {
         Self {
             work_dir,
+            port,
             child: None,
             cyctron: None,
             restart_at: None,
@@ -173,6 +175,18 @@ impl PidManager {
 
     /// 启动 `cyctron`。找不到可执行文件时返回可读错误，并安排重试。
     pub fn start_cyctron(&mut self) -> Result<(), String> {
+        // 已有人监听端口时直接复用，避免同一目录下启动第二个实例。
+        if net::port_ready(self.port) {
+            logging::warn(format!(
+                "端口 {} 已被监听，复用已有 cyctron 实例",
+                self.port
+            ));
+            self.cyctron = None;
+            self.restart_at = None;
+            self.restarts = 0;
+            return Ok(());
+        }
+
         let exe = match paths::find_cyctron(&self.work_dir) {
             Some(exe) => exe,
             None => {
@@ -199,7 +213,11 @@ impl PidManager {
 
     fn spawn(&mut self, exe: &Path) -> Result<(), String> {
         let mut command = std::process::Command::new(exe);
-        command.arg("start");
+        command
+            .arg("start")
+            .arg("-port")
+            .arg(self.port.to_string())
+            .current_dir(&self.work_dir);
         #[cfg(windows)]
         {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -209,7 +227,12 @@ impl PidManager {
         let child = command
             .spawn()
             .map_err(|err| format!("无法启动 {}: {err}", exe.display()))?;
-        logging::info(format!("cyctron 已启动，pid={}", child.id()));
+        logging::info(format!(
+            "cyctron 已启动，pid={}，cwd={}，port={}",
+            child.id(),
+            self.work_dir.display(),
+            self.port
+        ));
         self.child = Some(child);
         self.restarts = 0;
         self.restart_at = None;
@@ -469,11 +492,11 @@ mod tests {
     #[test]
     fn acquire_release_round_trip() {
         let dir = temp_dir("acquire");
-        let mut manager = PidManager::new(dir.clone());
+        let mut manager = PidManager::new(dir.clone(), crate::core::config::DEFAULT_PORT);
         manager.acquire().unwrap();
         assert!(paths::pid_path(&dir).exists());
 
-        let mut second = PidManager::new(dir.clone());
+        let mut second = PidManager::new(dir.clone(), crate::core::config::DEFAULT_PORT);
         match second.acquire() {
             Err(PidError::AlreadyRunning(pid)) => assert_eq!(pid, std::process::id()),
             other => panic!("expected AlreadyRunning, got {other:?}"),
@@ -489,7 +512,7 @@ mod tests {
         let dir = temp_dir("stale");
         std::fs::write(paths::pid_path(&dir), "999999999").unwrap();
 
-        let mut manager = PidManager::new(dir.clone());
+        let mut manager = PidManager::new(dir.clone(), crate::core::config::DEFAULT_PORT);
         manager.acquire().unwrap();
         assert_eq!(
             parse_pid(&std::fs::read_to_string(paths::pid_path(&dir)).unwrap()),
@@ -505,7 +528,7 @@ mod tests {
         let dir = temp_dir("corrupt");
         std::fs::write(paths::pid_path(&dir), "not-a-pid").unwrap();
 
-        let mut manager = PidManager::new(dir.clone());
+        let mut manager = PidManager::new(dir.clone(), crate::core::config::DEFAULT_PORT);
         manager.acquire().unwrap();
         manager.release();
         let _ = std::fs::remove_dir_all(&dir);

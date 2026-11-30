@@ -46,7 +46,7 @@ Windows 产物会嵌入 `icons/piksel.ico`（`build.rs`）。
 # 开发形态：普通窗口、自动打开 DevTools
 ./target/release/screen debug
 
-# 指向本地 dev server
+# 指向本地 dev server（跳过本地项目解析）
 ./target/release/screen debug --url http://localhost:5173
 
 # 停止正在运行的实例
@@ -55,15 +55,20 @@ Windows 产物会嵌入 `icons/piksel.ico`（`build.rs`）。
 
 Windows 使用 `screen.exe`，macOS 使用 `./target/release/screen`。
 
+默认加载本地项目：screen 读取工作目录下的 `dytes.json` / `dytes.lock`，
+生成 `screen.json` 与 `web/index.html`，再通过 `http://127.0.0.1:44944/index.html`
+加载。cyctron 需要支持 `/index.html` 磁盘优先；否则 screen 在启动自检时给出错误页。
+
 ### 参数与环境变量
 
 | 参数 / 变量 | 说明 | 默认值 |
 | --- | --- | --- |
-| `--work-dir <DIR>` / `SCREEN_HOME` | `run.pid`、`logs/` 与 `cyctron` 的基准目录 | 可执行文件所在目录 |
-| `--url <URL>` / `SCREEN_URL` | 页面地址，仅接受 http/https | `https://www.funxdata.com/` |
+| `--work-dir <DIR>` / `SCREEN_HOME` | `run.pid`、`logs/`、`screen.json` 与 `cyctron` 的基准目录 | 可执行文件所在目录 |
+| `--url <URL>` / `SCREEN_URL` | 页面地址，仅接受 http/https；提供后跳过本地项目解析 | `http://127.0.0.1:44944/index.html`（由 `screen.json` 解析） |
 | `SCREEN_LOG` | 日志级别：`info`、`warn`、`error`、`off` | `info` |
 
-优先级：命令行参数 > 环境变量 > 默认值。
+优先级：`--url` > `SCREEN_URL` > `screen.json` 的 `url` > `screen.json` 的
+`project` > `dependencies-web` 默认项目（唯一或第一个）。
 
 ### 退出方式
 
@@ -91,13 +96,13 @@ cargo test
 
 发布步骤：
 
-1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.8`）。
+1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.9`）。
 2. 本地执行第 5 节的三项检查，并跑一次 `cargo build --release --locked`。
 3. 打 tag 并推送：
 
    ```bash
-   git tag v1.0.8
-   git push origin v1.0.8
+   git tag v1.0.9
+   git push origin v1.0.9
    ```
 
 `release.yml` 依次执行：

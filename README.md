@@ -9,6 +9,7 @@ Funxdata 数字大屏的桌面外壳。`screen` 负责创建原生窗口、承�
 - **运行时托管**：启动 `cyctron start`，异常退出后按 1s / 5s / 30s 退避重启，最多 3 次，失败后显示错误页。
 - **可观测**：日志写入 `<work-dir>/logs/screen.log`，包含启动参数、路径解析、子进程状态与 panic。
 - **kiosk 约束**：同源导航白名单、拒绝 `window.open`、禁用右键与缩放快捷键。
+- **本地项目**：默认加载 `<work-dir>/web/index.html`，入口只挂载 `dependencies-web` 选中项目的 `.js` / `.css`；`screen.json` 记录选择，缺失时自动生成。
 - **可配置**：`--work-dir` / `SCREEN_HOME`、`--url` / `SCREEN_URL`、`SCREEN_LOG`。
 - **跨平台**：Windows（WebView2）、macOS（WKWebView）、Linux（WebKitGTK）。
 
@@ -33,12 +34,15 @@ cargo build --release --locked
 # 开发形态（自动打开 DevTools）
 ./target/release/screen debug
 
-# 指向本地 dev server
+# 指向本地 dev server（跳过本地项目解析）
 ./target/release/screen debug --url http://localhost:5173
 
 # 停止正在运行的实例
 ./target/release/screen stop
 ```
+
+首次启动时，screen 会按工作目录下的 `dytes.json` / `dytes.lock` / `web/` 生成
+`screen.json` 与 `web/index.html`，然后通过 cyctron 加载本地页面。
 
 ## 命令行
 
@@ -51,8 +55,30 @@ cargo build --release --locked
 | 参数 / 环境变量 | 说明 | 默认值 |
 | --- | --- | --- |
 | `--work-dir <DIR>` / `SCREEN_HOME` | `run.pid`、`logs/` 与 `cyctron` 的基准目录 | 可执行文件所在目录 |
-| `--url <URL>` / `SCREEN_URL` | 页面地址，仅接受 http/https | `https://www.funxdata.com/` |
+| `--url <URL>` / `SCREEN_URL` | 页面地址，仅接受 http/https；提供后跳过本地项目解析 | `http://127.0.0.1:44944/index.html`（由 `screen.json` 解析） |
 | `SCREEN_LOG` | 日志级别：`info`、`warn`、`error`、`off` | `info` |
+
+## 本地项目加载
+
+screen 以工作目录为基准解析本地页面：
+
+| 文件 / 目录 | 用途 |
+| --- | --- |
+| `dytes.json` | 读取 `dependencies-web`，键的书写顺序即选择顺序 |
+| `dytes.lock` | 读取每个 Web 包实际落盘的 `.js` / `.css` 文件名 |
+| `screen.json` | 记录选中的项目与端口；缺失时自动生成，存在时只读 |
+| `web/<项目>/` | Web 依赖的安装目录 |
+| `web/index.html` | screen 生成的统一入口，只挂载选中项目的 `.js` / `.css` |
+
+选择规则：
+
+1. `--url` / `SCREEN_URL` / `screen.json.url` 优先，直接使用给定地址；
+2. `screen.json.project` 指定项目；
+3. 未指定时 `dependencies-web` 只有一个就用它，多个则用**第一个**；
+4. 最终 URL 固定为 `http://127.0.0.1:<port>/index.html`。
+
+启动时 screen 会等待 cyctron 端口就绪，并确认 `/index.html` 返回的是自己生成的
+入口；当前 cyctron 需支持「`/index.html` 磁盘优先」。
 
 ## 运行时约定
 
@@ -68,9 +94,11 @@ cargo build --release --locked
 ├── src/
 │   ├── main.rs              # CLI、初始化、事件循环
 │   ├── core/
-│   │   ├── app.rs           # 窗口/WebView 生命周期、cyctron 轮询、退出
+│   │   ├── app.rs           # 窗口/WebView 生命周期、就绪等待、cyctron 轮询、退出
+│   │   ├── config.rs        # screen.json、dependencies-web、入口 index.html
+│   │   ├── net.rs           # 端口探测、入口自检
 │   │   ├── pid.rs           # 单实例、存活判断、cyctron 托管、信号
-│   │   ├── paths.rs         # 工作目录、cyctron 查找、PID 路径
+│   │   ├── paths.rs         # 工作目录、cyctron 查找、PID/配置/Web 根路径
 │   │   └── logging.rs       # 文件日志、panic hook
 │   ├── application/
 │   │   └── browser.rs       # WebView、URL/导航约束、错误页
@@ -98,6 +126,7 @@ cargo test
 ## 文档
 
 - [docs/architecture.md](docs/architecture.md) —— 模块划分、启动与退出、进程与路径、WebView 约束、平台差异。
+- [docs/requirements-local-web.md](docs/requirements-local-web.md) —— 本地 Web 项目加载需求与验收标准。
 - [docs/build.md](docs/build.md) —— 平台依赖、构建、运行、排障与发布。
 - [docs/development.md](docs/development.md) —— 分层、代码风格、错误处理、测试与提交清单。
 - [issues/](issues/README.md) —— 已修复问题的记录与结论。
