@@ -8,7 +8,7 @@
 
 | 编号 | 主题 | 状态 |
 | --- | --- | --- |
-| 015 | 支持 webrtc（GitHub #11） | open：讨论倾向 HLS，待评估 |
+| 015 | 支持 webrtc（GitHub #11） | 归属 `funxdata/videoplayer`，待转移 |
 
 ## 已关闭
 

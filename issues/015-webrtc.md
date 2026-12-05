@@ -16,6 +16,17 @@
 > dowell2020（2025-10-07）：
 > 使用 hls，比使用 webrtc，更适合本地视频的加载，画面基本没有压缩。操作上面没有卡顿。
 
+## 归属
+
+结论：该问题应归 **`funxdata/videoplayer`**（<https://github.com/funxdata/videoplayer>），不是 screen。
+
+- screen `src/` 中没有视频播放实现，只负责窗口、WebView 与 cyctron 托管。
+- videoplayer 负责本地文件 HLS 切片、分片加载、切片缓存、多视频切换复用播放器，以及 RTSP/RTMP 拉流转 HLS；其 `docs/plugin-api.md` 的 `capabilities` 明确声明 `webrtc: false`，WebRTC/HLS 能力由它实现和暴露。
+- videoplayer 已有同类问题：005（低配 1080p 卡顿）、020（弱网下 HLS 卡顿）、023（WebKit 合成开关）。
+- 线上讨论倾向 HLS，而 HLS 正是 videoplayer 的现有主路径。
+
+建议：将 GitHub `screen#11` 转移到 `funxdata/videoplayer`，或在 videoplayer 新建条目（当前最大编号 023，取 024）后关闭 screen 侧并保留引用。
+
 ## 位置
 
 - `src/` 中没有视频播放实现；screen 只负责窗口、WebView、cyctron 托管与本地页面加载。
