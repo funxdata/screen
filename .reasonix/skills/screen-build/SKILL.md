@@ -11,7 +11,7 @@ description: 构建 screen 的 release 产物、核对版本、打 tag 发布并
 
 `dytes.json` 是发布版本的事实源：
 
-- `dytes.json` 的 `version`（当前 `1.0.10`）；
+- `dytes.json` 的 `version`（当前 `1.0.11`）；
 - `Cargo.toml` 的 `[package].version`；
 - `screen --version` 由 `env!("CARGO_PKG_VERSION")` 自动跟随，无需手改。
 
@@ -22,6 +22,7 @@ description: 构建 screen 的 release 产物、核对版本、打 tag 发布并
 `cyctron` 不随包构建，也没有在 `dytes.json` 中声明为依赖。发布前确认：
 
 - 运行目录下有 `cyctron`，或当前平台产物：`cyctron.exe`（Windows）/ `cyctron.bin`（Linux x86_64）/ `cyctron.arm`（Linux ARM64）/ `cyctron.app`（macOS）；
+- Linux ARM64 运行机需要系统预装 `chromium-browser`（板厂 rkmpp 版），screen 默认用它承载页面；可用 `SCREEN_BROWSER=webkit` 回退 WebKit；
 - 或运行时用 `--work-dir` / `SCREEN_HOME` 指向正确目录；
 - 日志写到 `<work-dir>/logs/screen.log`，`run.pid` 也在该目录。
 
@@ -56,8 +57,8 @@ Windows release 无控制台，`println!` 不可见，改看 `logs/screen.log`�
 发布由 `.github/workflows/release.yml` 在推送 `v*` tag 时触发：
 
 ```bash
-git tag v1.0.10
-git push origin v1.0.10
+git tag v1.0.11
+git push origin v1.0.11
 ```
 
 流程：
@@ -98,7 +99,8 @@ git push origin v1.0.10
 | Windows 资源编译失败 | 缺少 MSVC / Windows SDK 的 `rc.exe` |
 | Linux 缺 `webkit2gtk-4.1` | 按 `docs/build.md` 第 1 节安装依赖 |
 | ARM `Exec format error` / `GLIBC_2.3x not found` | 用 `file` 确认 aarch64；目标机 glibc ≥ 2.35；见 `docs/linux-arm64.md` |
-| ARM 黑屏 / 花屏 | 试 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 或 `WEBKIT_DISABLE_COMPOSITING_MODE=1` |
+| ARM 黑屏 / 花屏 | 默认 Chromium 模式下查看 `logs/chromium.log`；回退 WebKit 时试 `WEBKIT_DISABLE_DMABUF_RENDERER=1` |
+| 日志提示未找到 Chromium | 安装板厂 `chromium-browser`，或设置 `SCREEN_CHROMIUM`；也可 `SCREEN_BROWSER=webkit` 回退 |
 | 窗口空白 / 黑屏 | 查看 `logs/screen.log`；确认 `cyctron` 在查找目录 |
 | 提示已在运行 | 检查 `<work-dir>/run.pid`，执行 `screen stop` 或删除残留文件 |
 | Linux 底部黑条 | 窗口用 `outer_size()` 与屏幕尺寸创建 |

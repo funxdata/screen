@@ -69,6 +69,7 @@ fn run_app(debug: bool, work_dir: PathBuf, url: Option<String>) -> i32 {
         env!("CARGO_PKG_VERSION"),
         if debug { "debug" } else { "start" }
     ));
+    logging::info("浏览器后端: WebKit");
     logging::info(format!("工作目录: {}", work_dir.display()));
 
     let startup = config::prepare(&work_dir, url);
@@ -127,6 +128,25 @@ fn run_app(debug: bool, work_dir: PathBuf, url: Option<String>) -> i32 {
     app.shutdown();
     logging::info("已退出");
     code
+}
+
+/// 选择浏览器后端。
+///
+/// Linux ARM64 默认使用 Chromium（板厂 rkmpp 版本），以规避 WebKitGTK
+/// 在 RK3588/Panfrost 上的 DMABUF 视频渲染问题；其他平台保持 WebKit。
+/// `SCREEN_BROWSER=webkit` 可在 ARM64 上回退。
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+fn run_platform(debug: bool, work_dir: PathBuf, url: Option<String>) -> i32 {
+    let backend = std::env::var("SCREEN_BROWSER").unwrap_or_default();
+    if backend.eq_ignore_ascii_case("webkit") {
+        return run_app(debug, work_dir, url);
+    }
+    core::chromium::run(debug, work_dir, url)
+}
+
+#[cfg(not(all(target_os = "linux", target_arch = "aarch64")))]
+fn run_platform(debug: bool, work_dir: PathBuf, url: Option<String>) -> i32 {
+    run_app(debug, work_dir, url)
 }
 
 /// 注册 Xlib 错误钩子，吞掉 webkit 与 winit 共用 GLX 时产生的 GLXBadWindow(170)。
@@ -197,7 +217,7 @@ fn main() {
     };
 
     let debug = matches!(command, Commands::Debug);
-    let code = run_app(debug, work_dir, url);
+    let code = run_platform(debug, work_dir, url);
     std::process::exit(code);
 }
 

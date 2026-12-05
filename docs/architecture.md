@@ -15,6 +15,7 @@
 | --- | --- | --- |
 | 事件循环 / 窗口 | `winit 0.30` | `ApplicationHandler` 驱动 |
 | WebView | `wry 0.54` | Windows WebView2、macOS WKWebView、Linux WebKitGTK；启用 `devtools` feature |
+| Linux ARM64 浏览器 | 系统 `chromium-browser` | 默认启动器模式（`src/core/chromium.rs`），规避 RK3588/Panfrost 的 WebKit DMABUF 问题；`SCREEN_BROWSER=webkit` 可回退 |
 | 命令行 | `clap 4`（derive） | `start` / `debug` / `stop`，全局 `--work-dir`、`--url` |
 | 进程管理 | 标准库 + `libc` / `windows-sys` | PID 文件、存活判断、信号与终止 |
 | Linux 窗口 | `gtk 0.18` | 初始化 GTK 并手动泵送事件 |
@@ -27,6 +28,7 @@ src/
 ├── core/
 │   ├── app.rs              ApplicationHandler：窗口/WebView 生命周期、就绪等待、轮询、退出
 │   ├── config.rs           screen.json、dependencies-web、统一入口 index.html
+│   ├── chromium.rs         Linux ARM64 Chromium 启动器（kiosk、守护、错误页）
 │   ├── net.rs              端口探测与入口自检
 │   ├── pid.rs              单实例、存活判断、cyctron 托管、退出信号
 │   ├── paths.rs            工作目录解析、cyctron 查找、PID/配置/Web 根路径
@@ -63,11 +65,12 @@ src/
    - 文件已存在时读取 PID，若进程存活则返回 `AlreadyRunning`；
    - 内容非法或进程已死则删除并重试一次。
 6. `pid::install_exit_handler()` 注册 `SIGINT` / `SIGTERM`（Unix）或 `SetConsoleCtrlHandler`（Windows），处理器只置位退出标志。
-7. Linux：`gtk::init()`。
-8. 创建 `EventLoop` 与 `App`（`App` 接管 `PidManager` 的所有权）。
-9. `App::start_runtime()` 查找并启动 `cyctron`；端口已监听时复用已有实例，失败时记录错误并安排重试。
-10. `event_loop.run_app(&mut app)` 进入主循环；本地模式下先显示占位页，端口就绪并完成入口自检后加载页面。
-11. 循环结束后 `app.shutdown()`（幂等），停止子进程并删除 `run.pid`。
+7. Linux ARM64 默认进入 `core::chromium::run`：初始化日志、启动 cyctron、等待端口与入口、查找并启动系统 Chromium，然后轮询 cyctron / Chromium 状态直到退出。该路径不创建 GTK 或 winit 窗口。
+8. 其他平台或 `SCREEN_BROWSER=webkit`：Linux 执行 `gtk::init()`。
+9. 创建 `EventLoop` 与 `App`（`App` 接管 `PidManager` 的所有权）。
+10. `App::start_runtime()` 查找并启动 `cyctron`；端口已监听时复用已有实例，失败时记录错误并安排重试。
+11. `event_loop.run_app(&mut app)` 进入主循环；本地模式下先显示占位页，端口就绪并完成入口自检后加载页面。
+12. 循环结束后 `app.shutdown()`（幂等），停止子进程并删除 `run.pid`。
 
 ## 4. 退出路径
 
@@ -77,6 +80,7 @@ src/
 - **debug 形态关闭窗口**：`CloseRequested` 直接退出，随后走 `exiting`。
 - **start 形态关闭窗口**：忽略请求并记录日志；现场通过 `screen stop`、信号或结束进程退出。
 - **`screen stop`**：读取 `run.pid`，确认进程存活后发送 `SIGTERM`（Unix）或 `TerminateProcess`（Windows），等待最多 3 秒并删除文件。
+- **Linux ARM64 Chromium 模式**：轮询 `exit_requested`，退出时先停止 Chromium，再走 `PidManager::shutdown()` 停止 cyctron。
 - **异常启动**：`EventLoop` 创建失败、GTK 初始化失败等路径会显式调用 `shutdown()`。
 
 Windows 的 GUI 子系统进程默认不附加控制台，`CTRL_LOGOFF` / `CTRL_SHUTDOWN` 未必可达；容器或服务停止通常是 `TerminateProcess`，无法捕获，依赖 `run.pid` 的残留回收兜底。
@@ -156,7 +160,7 @@ Linux 的 `about_to_wait` 每轮泵送 GTK 事件，并以 `ControlFlow::WaitUnt
 
 ## 10. 版本与发布
 
-- `dytes.json` 是发布版本的事实源，当前 `1.0.10`；其 `type` 为 `core`，决定了远程前缀为 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）。
+- `dytes.json` 是发布版本的事实源，当前 `1.0.11`；其 `type` 为 `core`，决定了远程前缀为 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）。
 - `Cargo.toml` 的 `version` 必须与之一致；`screen --version` 使用 `env!("CARGO_PKG_VERSION")`。
 - `.github/workflows/release.yml` 由 `v*` tag 触发：
   1. `prepare` 校验 tag、`Cargo.toml`、`dytes.json` 三者一致；

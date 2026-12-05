@@ -12,7 +12,7 @@
 | Windows | MSVC 工具链、Windows SDK（提供 `rc.exe`，`winres` 编译图标需要）、WebView2 Runtime |
 | macOS | Xcode 命令行工具（WKWebView 由系统提供） |
 | Linux | `pkg-config`、`build-essential`、`libglib2.0-dev`、`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`、`libsoup-3.0-dev`、`libgdk-pixbuf-2.0-dev`、`libatk1.0-dev`、`libpango1.0-dev`、`libcairo2-dev` |
-| Linux ARM64 | 同 Linux；在 `ubuntu-22.04-arm` 原生构建，要求 glibc ≥ 2.35、`libwebkit2gtk-4.1`，详见 [linux-arm64.md](linux-arm64.md) |
+| Linux ARM64 | 同 Linux；在 `ubuntu-22.04-arm` 原生构建，要求 glibc ≥ 2.35；运行需要 `libwebkit2gtk-4.1`（二进制链接）和系统预装 `chromium-browser`（ARM64 默认浏览器）；详见 [linux-arm64.md](linux-arm64.md) |
 
 Linux 的包名以 Ubuntu 24.04 为准，与 CI 的 `quality` / `publish` job 一致。
 
@@ -67,6 +67,8 @@ Windows 使用 `screen.exe`，macOS 使用 `./target/release/screen`。
 | `--work-dir <DIR>` / `SCREEN_HOME` | `run.pid`、`logs/`、`screen.json` 与 `cyctron` 的基准目录 | 可执行文件所在目录 |
 | `--url <URL>` / `SCREEN_URL` | 页面地址，仅接受 http/https；提供后跳过本地项目解析 | `http://127.0.0.1:44944/index.html`（由 `screen.json` 解析） |
 | `SCREEN_LOG` | 日志级别：`info`、`warn`、`error`、`off` | `info` |
+| `SCREEN_BROWSER` | Linux ARM64 浏览器后端：`chromium`（默认）或 `webkit` | `chromium` |
+| `SCREEN_CHROMIUM` | Chromium 可执行文件路径或命令名（ARM64） | 自动查找 PATH |
 
 优先级：`--url` > `SCREEN_URL` > `screen.json` 的 `url` > `screen.json` 的
 `project` > `dependencies-web` 默认项目（唯一或第一个）。
@@ -97,13 +99,13 @@ cargo test
 
 发布步骤：
 
-1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.10`）。
+1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.11`）。
 2. 本地执行第 5 节的三项检查，并跑一次 `cargo build --release --locked`。
 3. 打 tag 并推送：
 
    ```bash
-   git tag v1.0.10
-   git push origin v1.0.10
+   git tag v1.0.11
+   git push origin v1.0.11
    ```
 
 `release.yml` 依次执行：
