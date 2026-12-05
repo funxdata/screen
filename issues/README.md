@@ -1,8 +1,14 @@
-# issues · 已关闭记录
+# issues · 记录
 
-本目录保留已处理问题的结论。当前没有待处理项，原始条目已删除。
+本目录保留待处理与已处理问题。待处理项同步自 GitHub Issues，关闭后保留结论。
 
-最后核对：2026-11-18，版本 `1.0.7`。
+最后核对：2026-12-05，版本 `1.0.10`。
+
+## 待处理
+
+| 编号 | 主题 | 状态 |
+| --- | --- | --- |
+| 015 | 支持 webrtc（GitHub #11） | open：讨论倾向 HLS，待评估 |
 
 ## 已关闭
 
@@ -27,9 +33,16 @@
 
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
-- `cargo test`（24 个用例）
+- `cargo test`（44 个用例）
 - `cargo build --release --locked`
 
 ## 说明
 
 原始 issue 文件已按约定删除。后续新增问题请取当前最大编号 + 1，按「位置 → 现状 → 影响 → 建议 → 验收标准」记录，并在关闭时把结论补充到本表。
+
+## 线上同步
+
+- GitHub Issues：<https://github.com/funxdata/screen/issues>
+- 同步时过滤 dependabot PR，只记录真实 issue。
+- 新条目取当前最大编号 + 1，文件名 `NNN-<slug>.md`；保留原始描述与线上讨论，并补充「位置 / 现状 / 影响 / 建议 / 验收标准」。
+- 当前线上仅有 #11 一个未关闭 issue，已同步为 015。
