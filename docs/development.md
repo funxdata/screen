@@ -13,7 +13,7 @@
 | 核心 | `src/core/` | 生命周期编排、进程、路径、日志 |
 | 入口 | `src/main.rs` | 参数解析、初始化顺序、退出码 |
 
-- 新增平台差异优先放到 `platform/<平台>.rs`，用 `#[cfg]` 隔离；不要把三平台分支散落在 `main.rs`。
+- 新增平台差异优先放到 `platform/<平台>.rs`，用 `#[cfg]` 隔离；不要把平台分支散落在 `main.rs`。
 - `App` 可以持有 `Window`、`WebView` 与 `PidManager`，但不要让 `PidManager` 反向依赖 UI。
 
 ## 2. 代码风格
@@ -61,7 +61,7 @@ logging::error(format!("WebView 创建失败: {err}"));
 - Windows：GUI 子系统进程无控制台；写文件日志是唯一的现场排障手段。
 - Linux：WebView 依赖 GTK 主循环，`about_to_wait` 必须持续泵送；窗口尺寸使用 `outer_size()`，避免 GNOME 工作区导致的黑条。
 - macOS：`.app` 布局下可执行文件位于 `Contents/MacOS/`；新增依赖查找路径时同时考虑 `Contents/Resources` 与 bundle 外层。
-- `with_hotkeys_zoom` 只在 Windows 生效；涉及缩放的改动必须在 macOS / Linux 上实测，不能假设一处配置三平台生效。
+- `with_hotkeys_zoom` 只在 Windows 生效；涉及缩放的改动必须在 macOS / Linux（含 ARM64）上实测，不能假设一处配置所有平台生效。
 - 修改 `#[cfg]` 分支后，至少在目标平台编译一次；CI 只覆盖 Linux 的 fmt/clippy/test，Windows / macOS 的编译由发布流程验证。
 
 ## 6. WebView 与 kiosk 安全
@@ -76,7 +76,7 @@ logging::error(format!("WebView 创建失败: {err}"));
 ## 7. 依赖管理
 
 - 新增依赖前先确认标准库能否满足；能不加就不加。
-- `wry` 的 feature 变更会影响三平台，尤其是 `devtools`（macOS 会链接私有 API），需在发布说明中记录。
+- `wry` 的 feature 变更会影响所有平台，尤其是 `devtools`（macOS 会链接私有 API），需在发布说明中记录。
 - `Cargo.lock` 由仓库跟踪；构建与 CI 使用 `--locked`。提交依赖变更时同时提交 `Cargo.lock`。
 - 不为一次性示例把依赖加进主依赖；示例应放到独立 crate 或 `dev-dependencies`。
 

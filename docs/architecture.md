@@ -161,7 +161,7 @@ Linux 的 `about_to_wait` 每轮泵送 GTK 事件，并以 `ControlFlow::WaitUnt
 - `.github/workflows/release.yml` 由 `v*` tag 触发：
   1. `prepare` 校验 tag、`Cargo.toml`、`dytes.json` 三者一致；
   2. `quality` 运行 `cargo fmt --all -- --check`、`cargo clippy --all-targets --locked -- -D warnings`、`cargo test --locked`；
-  3. `publish` 在 Linux / Windows / macOS 上 `cargo build --release --locked`，按 `platform-exports` 上传到 `core/screen/<version>/<platform>/`，同时上传清单到 `core/screen/dytes.json`。
+  3. `publish` 在 Linux x86_64 / Linux ARM64 / Windows / macOS 上 `cargo build --release --locked`，按 `platform-exports` 上传到 `core/screen/<version>/<platform>/`，同时上传清单到 `core/screen/dytes.json`。ARM64 的平台键是 `arm`、产物为 `screen.arm`，构建与运行细节见 [linux-arm64.md](linux-arm64.md)。
 
 ## 11. 测试
 

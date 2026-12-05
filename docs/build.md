@@ -12,6 +12,7 @@
 | Windows | MSVC 工具链、Windows SDK（提供 `rc.exe`，`winres` 编译图标需要）、WebView2 Runtime |
 | macOS | Xcode 命令行工具（WKWebView 由系统提供） |
 | Linux | `pkg-config`、`build-essential`、`libglib2.0-dev`、`libgtk-3-dev`、`libwebkit2gtk-4.1-dev`、`libsoup-3.0-dev`、`libgdk-pixbuf-2.0-dev`、`libatk1.0-dev`、`libpango1.0-dev`、`libcairo2-dev` |
+| Linux ARM64 | 同 Linux；在 `ubuntu-22.04-arm` 原生构建，要求 glibc ≥ 2.35、`libwebkit2gtk-4.1`，详见 [linux-arm64.md](linux-arm64.md) |
 
 Linux 的包名以 Ubuntu 24.04 为准，与 CI 的 `quality` / `publish` job 一致。
 
@@ -109,7 +110,7 @@ cargo test
 
 - `prepare`：校验 tag、`Cargo.toml`、`dytes.json` 三者版本一致；
 - `quality`：fmt / clippy / test；
-- `publish`：三平台矩阵构建并上传。
+- `publish`：Linux x86_64 / Linux ARM64 / Windows / macOS 四平台矩阵构建并上传。
 
 上传前缀由 `dytes.json` 的 `type` 决定：`core` → `core/`，`app` → `app/`。本包为 `core`，因此 `dytes install core screen` 读取 `core/screen/dytes.json`。
 
@@ -118,10 +119,13 @@ cargo test
 | 平台 | 源文件 | 目标名 | 线上目录 |
 | --- | --- | --- | --- |
 | Linux | `target/release/screen` | `screen.bin` | `core/screen/<version>/linux/` |
+| Linux ARM64 | `target/release/screen` | `screen.arm` | `core/screen/<version>/arm/` |
 | Windows | `target/release/screen.exe` | `screen.exe` | `core/screen/<version>/windows/` |
 | macOS | `target/release/screen` | `screen.app` | `core/screen/<version>/macos/` |
 
 清单上传到 `core/screen/dytes.json`。上传使用仓库 secrets：`UPYUN_API_KEY`、`UPYUN_API_SECRET`、`UPYUN_BUCKET`。
+
+发布后注意：又拍云 CDN 会缓存未版本化的 `dytes.json` 约 8 天，覆盖同名对象不会立即生效，需要刷新 `core/screen/dytes.json`；详见 [linux-arm64.md](linux-arm64.md) 第 3.1 节。
 
 普通 push 到 `main` 不会发布。
 
@@ -131,6 +135,8 @@ cargo test
 | --- | --- |
 | Windows 资源编译失败 | 缺少 `rc.exe`（MSVC / Windows SDK） |
 | Linux 缺 `webkit2gtk-4.1` | 按第 1 节安装依赖；注意 Ubuntu 24.04 的包名 |
+| ARM 上 `Exec format error` / `GLIBC_2.3x not found` | 用 `file` 确认是 aarch64；目标机 glibc 需 ≥ 2.35；详见 [linux-arm64.md](linux-arm64.md) |
+| ARM 窗口黑屏 / 花屏 | 试 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 或 `WEBKIT_DISABLE_COMPOSITING_MODE=1` |
 | 窗口打开但页面空白 | 查看 `<work-dir>/logs/screen.log`；确认 `cyctron` 是否在查找目录中 |
 | 提示“已有实例在运行” | 检查 `<work-dir>/run.pid`；直接启动下一实例会因锁文件失败，可执行 `screen stop` 或删除残留文件 |
 | 页面只在鼠标点击后刷新 | Linux 事件循环必须持续 `WaitUntil` 唤醒并泵送 GTK，检查 `App::about_to_wait` |

@@ -39,7 +39,7 @@ description: screen 桌面外壳的开发规范：分层边界、错误与日志
 ## 4. 依赖与版本
 
 - 新增依赖前先确认标准库能否满足；能不加就不加。
-- `wry` 的 feature 变更会影响三平台，`devtools` 尤其要记录。
+- `wry` 的 feature 变更会影响所有平台，`devtools` 尤其要记录。
 - `Cargo.lock` 跟踪在仓库里，构建与 CI 使用 `--locked`；改依赖时一起提交。
 - `dytes.json` 是版本事实源，`Cargo.toml` 必须同步；`--version` 跟随 Cargo。
 

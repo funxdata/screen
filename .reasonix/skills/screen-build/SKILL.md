@@ -1,6 +1,6 @@
 ---
 name: screen-build
-description: 构建 screen 的 release 产物、核对版本、打 tag 发布并排查三平台构建问题。需要出包或发布时使用。
+description: 构建 screen 的 release 产物、核对版本、打 tag 发布并排查四平台构建问题。需要出包或发布时使用。
 ---
 
 # screen 构建与发布
@@ -64,7 +64,7 @@ git push origin v1.0.10
 
 1. `prepare`：校验 tag、`Cargo.toml`、`dytes.json` 版本一致；
 2. `quality`：fmt / clippy / test；
-3. `publish`：Linux / Windows / macOS 矩阵构建并上传。
+3. `publish`：Linux x86_64 / Linux ARM64 / Windows / macOS 矩阵构建并上传。
 
 普通 push 到 `main` 不会发布。
 
@@ -73,10 +73,13 @@ git push origin v1.0.10
 | 平台 | 产物 | 线上目录 |
 | --- | --- | --- |
 | Linux | `screen.bin` | `core/screen/<version>/linux/` |
+| Linux ARM64 | `screen.arm` | `core/screen/<version>/arm/` |
 | Windows | `screen.exe` | `core/screen/<version>/windows/` |
 | macOS | `screen.app` | `core/screen/<version>/macos/` |
 
 清单上传到 `core/screen/dytes.json`。`type` 决定远程前缀（`core` → `core/`），本包为 `core`。使用 secrets：`UPYUN_API_KEY`、`UPYUN_API_SECRET`、`UPYUN_BUCKET`。
+
+又拍云 CDN 会缓存未版本化的清单约 8 天，发布后需刷新 `core/screen/dytes.json`，否则 `dytes install` 仍读旧版本。ARM64 的构建、运行前提与真机测试见 `docs/linux-arm64.md`。
 
 ## 检查清单
 
@@ -94,6 +97,8 @@ git push origin v1.0.10
 | --- | --- |
 | Windows 资源编译失败 | 缺少 MSVC / Windows SDK 的 `rc.exe` |
 | Linux 缺 `webkit2gtk-4.1` | 按 `docs/build.md` 第 1 节安装依赖 |
+| ARM `Exec format error` / `GLIBC_2.3x not found` | 用 `file` 确认 aarch64；目标机 glibc ≥ 2.35；见 `docs/linux-arm64.md` |
+| ARM 黑屏 / 花屏 | 试 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 或 `WEBKIT_DISABLE_COMPOSITING_MODE=1` |
 | 窗口空白 / 黑屏 | 查看 `logs/screen.log`；确认 `cyctron` 在查找目录 |
 | 提示已在运行 | 检查 `<work-dir>/run.pid`，执行 `screen stop` 或删除残留文件 |
 | Linux 底部黑条 | 窗口用 `outer_size()` 与屏幕尺寸创建 |
