@@ -11,7 +11,7 @@ description: 构建 screen 的 release 产物、核对版本、打 tag 发布并
 
 `dytes.json` 是发布版本的事实源：
 
-- `dytes.json` 的 `version`（当前 `1.0.9`）；
+- `dytes.json` 的 `version`（当前 `1.0.10`）；
 - `Cargo.toml` 的 `[package].version`；
 - `screen --version` 由 `env!("CARGO_PKG_VERSION")` 自动跟随，无需手改。
 
@@ -21,7 +21,7 @@ description: 构建 screen 的 release 产物、核对版本、打 tag 发布并
 
 `cyctron` 不随包构建，也没有在 `dytes.json` 中声明为依赖。发布前确认：
 
-- 运行目录下有 `cyctron` / `cyctron.exe` / `cyctron.bin` / `cyctron.app` 之一；
+- 运行目录下有 `cyctron`，或当前平台产物：`cyctron.exe`（Windows）/ `cyctron.bin`（Linux x86_64）/ `cyctron.arm`（Linux ARM64）/ `cyctron.app`（macOS）；
 - 或运行时用 `--work-dir` / `SCREEN_HOME` 指向正确目录；
 - 日志写到 `<work-dir>/logs/screen.log`，`run.pid` 也在该目录。
 
@@ -56,8 +56,8 @@ Windows release 无控制台，`println!` 不可见，改看 `logs/screen.log`�
 发布由 `.github/workflows/release.yml` 在推送 `v*` tag 时触发：
 
 ```bash
-git tag v1.0.9
-git push origin v1.0.9
+git tag v1.0.10
+git push origin v1.0.10
 ```
 
 流程：

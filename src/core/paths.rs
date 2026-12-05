@@ -6,8 +6,21 @@
 
 use std::path::{Path, PathBuf};
 
-/// `cyctron` 在各平台的发布命名。
-const CYCTRON_CANDIDATES: [&str; 4] = ["cyctron", "cyctron.exe", "cyctron.bin", "cyctron.app"];
+/// `cyctron` 的候选文件名：无后缀入口（dytes 安装器创建）+ 当前平台产物。
+///
+/// 不能跨平台兜底：在 ARM Linux 上选中 `cyctron.bin`（x86_64）只会在 exec 时
+/// 报 `Exec format error`，重试也不会换文件。目录混放时应直接报“未找到”，
+/// 而不是启动一个架构不匹配的二进制。
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const CYCTRON_CANDIDATES: &[&str] = &["cyctron", "cyctron.arm"];
+#[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
+const CYCTRON_CANDIDATES: &[&str] = &["cyctron", "cyctron.bin"];
+#[cfg(target_os = "windows")]
+const CYCTRON_CANDIDATES: &[&str] = &["cyctron", "cyctron.exe"];
+#[cfg(target_os = "macos")]
+const CYCTRON_CANDIDATES: &[&str] = &["cyctron", "cyctron.app"];
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+const CYCTRON_CANDIDATES: &[&str] = &["cyctron"];
 
 /// 解析工作目录。
 pub fn resolve_work_dir(explicit: Option<&Path>) -> PathBuf {
@@ -33,7 +46,7 @@ pub fn resolve_work_dir(explicit: Option<&Path>) -> PathBuf {
 /// 在工作目录（以及 macOS 的 bundle 邻接目录）中查找 `cyctron`。
 pub fn find_cyctron(work_dir: &Path) -> Option<PathBuf> {
     for dir in search_dirs(work_dir) {
-        for name in CYCTRON_CANDIDATES {
+        for &name in CYCTRON_CANDIDATES {
             let candidate = dir.join(name);
             if candidate.is_file() {
                 return Some(candidate);
@@ -138,11 +151,33 @@ mod tests {
     }
 
     #[test]
-    fn finds_cyctron_candidate() {
-        let dir = temp_dir("cyctron");
-        let exe = dir.join("cyctron.exe");
+    fn finds_platform_specific_candidate() {
+        let dir = temp_dir("cyctron-platform");
+        // 候选列表已按当前平台裁剪，第二个元素就是本平台产物名。
+        let exe = dir.join(CYCTRON_CANDIDATES[1]);
         std::fs::write(&exe, b"").unwrap();
         assert_eq!(find_cyctron(&dir), Some(exe));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finds_unsuffixed_candidate() {
+        let dir = temp_dir("cyctron-unsuffixed");
+        let exe = dir.join("cyctron");
+        std::fs::write(&exe, b"").unwrap();
+        assert_eq!(find_cyctron(&dir), Some(exe));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ignores_other_platform_candidate() {
+        let dir = temp_dir("cyctron-other");
+        let other = ["cyctron.exe", "cyctron.bin", "cyctron.arm", "cyctron.app"]
+            .into_iter()
+            .find(|name| !CYCTRON_CANDIDATES.contains(name))
+            .expect("应至少存在一个其他平台的候选名");
+        std::fs::write(dir.join(other), b"not for this platform").unwrap();
+        assert_eq!(find_cyctron(&dir), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

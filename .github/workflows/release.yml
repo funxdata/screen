@@ -86,8 +86,18 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        platform: [linux, windows, macos]
-    runs-on: ${{ matrix.platform == 'windows' && 'windows-latest' || matrix.platform == 'macos' && 'macos-latest' || 'ubuntu-24.04' }}
+        include:
+          - platform: linux
+            runner: ubuntu-24.04
+          # 桌面 Linux ARM64（dytes 平台键 `arm`，产物后缀 `.arm`）。
+          # 22.04 的 jammy-updates 已提供 libwebkit2gtk-4.1-dev，glibc 基线保持 2.35。
+          - platform: arm
+            runner: ubuntu-22.04-arm
+          - platform: windows
+            runner: windows-latest
+          - platform: macos
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,7 +107,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install Linux dependencies
-        if: matrix.platform == 'linux'
+        if: matrix.platform == 'linux' || matrix.platform == 'arm'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -123,10 +133,29 @@ jobs:
           mkdir -p upload manifest
           case "${{ matrix.platform }}" in
             linux)   cp target/release/screen upload/screen.bin ;;
+            arm)     cp target/release/screen upload/screen.arm ;;
             windows) cp target/release/screen.exe upload/screen.exe ;;
             macos)   cp target/release/screen upload/screen.app ;;
           esac
           cp dytes.json manifest/
+
+      - name: Verify arm64 binary and glibc baseline
+        if: matrix.platform == 'arm'
+        shell: bash
+        run: |
+          set -euo pipefail
+          file upload/screen.arm
+          file upload/screen.arm | grep -q 'aarch64' || {
+            echo "::error::upload/screen.arm 不是 aarch64 产物"; exit 1;
+          }
+          max=$(readelf --version-info upload/screen.arm \
+            | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' \
+            | sed 's/^GLIBC_//' | sort -V -u | tail -n1 || true)
+          echo "最大 GLIBC 版本: ${max:-无}"
+          if [ -n "$max" ] && [ "$(printf '%s\n2.35\n' "$max" | sort -V | tail -n1)" != "2.35" ]; then
+            echo "::error::产物依赖 GLIBC_$max，超过基线 2.35；请固定 Linux 构建机"
+            exit 1
+          fi
 
       - name: Upload binary
         uses: shallwefootball/s3-upload-action@master

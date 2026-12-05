@@ -1,6 +1,6 @@
 {
   "name": "screen",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "desktop shell for digital signage",
   "keywords": [
     "screen",
@@ -13,6 +13,9 @@
   "platform-exports": {
     "linux": {
       "./target/release/screen": "screen.bin"
+    },
+    "arm": {
+      "./target/release/screen": "screen.arm"
     },
     "windows": {
       "./target/release/screen.exe": "screen.exe"

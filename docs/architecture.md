@@ -93,7 +93,7 @@ Windows 的 GUI 子系统进程默认不附加控制台，`CTRL_LOGOFF` / `CTRL_
 ## 6. cyctron 托管
 
 - 查找目录：工作目录、可执行文件目录；macOS 额外查找 `Contents/Resources`、`Contents` 与 bundle 外层。
-- 候选文件名：`cyctron`、`cyctron.exe`、`cyctron.bin`、`cyctron.app`。
+- 候选文件名按平台裁剪：无后缀 `cyctron`（dytes 安装器创建），以及 Windows `cyctron.exe`、Linux x86_64 `cyctron.bin`、Linux ARM64 `cyctron.arm`、macOS `cyctron.app`；不会跨平台兜底。
 - 启动命令：`<cyctron> start -port <port>`，CWD 固定为工作目录，
   使 `./web`、`./libary` 与 `cyctron.pid` 都相对工作目录；Windows 使用 `CREATE_NO_WINDOW`。
 - 启动前先探测 `127.0.0.1:<port>`；端口已被监听时记录 warn 并复用已有实例，
@@ -156,7 +156,7 @@ Linux 的 `about_to_wait` 每轮泵送 GTK 事件，并以 `ControlFlow::WaitUnt
 
 ## 10. 版本与发布
 
-- `dytes.json` 是发布版本的事实源，当前 `1.0.9`；其 `type` 为 `core`，决定了远程前缀为 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）。
+- `dytes.json` 是发布版本的事实源，当前 `1.0.10`；其 `type` 为 `core`，决定了远程前缀为 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）。
 - `Cargo.toml` 的 `version` 必须与之一致；`screen --version` 使用 `env!("CARGO_PKG_VERSION")`。
 - `.github/workflows/release.yml` 由 `v*` tag 触发：
   1. `prepare` 校验 tag、`Cargo.toml`、`dytes.json` 三者一致；

@@ -21,7 +21,7 @@ Linux 的包名以 Ubuntu 24.04 为准，与 CI 的 `quality` / `publish` job �
 
 查找顺序：
 
-1. 工作目录下的 `cyctron`、`cyctron.exe`、`cyctron.bin`、`cyctron.app`；
+1. 工作目录下的无后缀 `cyctron`（dytes 安装器创建）或当前平台产物：Windows `cyctron.exe`、Linux x86_64 `cyctron.bin`、Linux ARM64 `cyctron.arm`、macOS `cyctron.app`（不跨平台兜底）；
 2. 可执行文件所在目录中的同名文件；
 3. macOS 额外查找 `.app/Contents/Resources`、`.app/Contents` 与 bundle 外层。
 
@@ -96,13 +96,13 @@ cargo test
 
 发布步骤：
 
-1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.9`）。
+1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.10`）。
 2. 本地执行第 5 节的三项检查，并跑一次 `cargo build --release --locked`。
 3. 打 tag 并推送：
 
    ```bash
-   git tag v1.0.9
-   git push origin v1.0.9
+   git tag v1.0.10
+   git push origin v1.0.10
    ```
 
 `release.yml` 依次执行：

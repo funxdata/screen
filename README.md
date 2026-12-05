@@ -26,7 +26,7 @@ Funxdata 数字大屏的桌面外壳。`screen` 负责创建原生窗口、承�
 cargo build --release --locked
 
 # 把 cyctron 放到可执行文件目录（或指定工作目录）
-# Windows: cyctron.exe；Linux/macOS: cyctron / cyctron.bin / cyctron.app
+# Windows: cyctron.exe；Linux x86_64: cyctron / cyctron.bin；Linux ARM64: cyctron / cyctron.arm；macOS: cyctron / cyctron.app
 
 # 大屏形态
 ./target/release/screen start
