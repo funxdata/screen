@@ -216,7 +216,7 @@ Linux 的 `about_to_wait` 每轮泵送 GTK 事件，并以 `ControlFlow::WaitUnt
 ## 11. 包结构与发布
 
 - 本仓库包含两个 dytes 包：
-  - `./dytes.json`：`screen`，`type=core`，版本 `1.0.14`，远程前缀 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）；
+  - `./dytes.json`：`screen`，`type=core`，版本 `1.0.15`，远程前缀 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）；
   - `soft/design_soft/dytes.json`：`design_soft`，由 `.github/workflows/soft.yml` 在 `soft-v*` tag 或手动触发时打包发布。
 - `Cargo.toml` 的 `version` 必须与根 `dytes.json` 一致；`screen --version` 使用 `env!("CARGO_PKG_VERSION")`。
 - `.github/workflows/release.yml` 由 `v*` tag 触发：
