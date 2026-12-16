@@ -6,6 +6,7 @@ use crate::core::net;
 use crate::core::paths;
 use crate::core::pid::{self, CyctronEvent, PidManager};
 use crate::core::static_server::{self, StaticServer};
+use crate::core::web_watch::WebWatch;
 use crate::platform::{self, WindowMode};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -64,6 +65,8 @@ pub struct App {
     webview_options: browser::WebViewOptions,
     last_clis_poll: Instant,
     last_window_size: Option<(u32, u32)>,
+    /// 本地 web 目录的代码文件监视器；文件变动后自动刷新页面。
+    web_watch: Option<WebWatch>,
 }
 
 impl App {
@@ -78,6 +81,12 @@ impl App {
     ) -> Self {
         // 只有 core 的 start 形态进入 kiosk；设计软件窗口与 debug 均可关闭。
         let kiosk = !debug && window_mode == WindowMode::Fullscreen;
+        // 本地项目模式：监视 `<work-dir>/web` 下的代码文件，变动后自动刷新页面。
+        let web_watch = if startup.local {
+            Some(WebWatch::new(paths::web_root(&work_dir)))
+        } else {
+            None
+        };
         Self {
             window: None,
             webview: None,
@@ -100,6 +109,7 @@ impl App {
             },
             last_clis_poll: Instant::now(),
             last_window_size: None,
+            web_watch,
         }
     }
 
@@ -271,6 +281,29 @@ impl App {
             let message = format!("加载页面失败: {err}");
             logging::error(&message);
             self.show_error(&message);
+        }
+    }
+
+    /// 轮询 web 目录的代码文件变动；检测到变化后自动重新加载页面。
+    fn poll_web_watch(&mut self, now: Instant) {
+        if self.pending.is_some() || self.startup.error.is_some() || self.startup.url.is_empty() {
+            return;
+        }
+        let Some(watcher) = self.web_watch.as_mut() else {
+            return;
+        };
+        if !watcher.poll(now) {
+            return;
+        }
+        let Some(webview) = self.webview.as_ref() else {
+            return;
+        };
+        match webview.load_url(&self.startup.url) {
+            Ok(()) => logging::info(format!(
+                "[watch] 检测到 web 代码变动，自动刷新页面: {}",
+                self.startup.url
+            )),
+            Err(err) => logging::error(format!("[watch] 自动刷新页面失败: {err}")),
         }
     }
 
@@ -495,6 +528,7 @@ impl ApplicationHandler for App {
 
         let now = Instant::now();
         self.poll_pending(now);
+        self.poll_web_watch(now);
 
         if now.duration_since(self.last_poll) >= POLL_INTERVAL {
             self.last_poll = now;

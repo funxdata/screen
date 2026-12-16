@@ -10,3 +10,4 @@ pub mod net;
 pub mod paths;
 pub mod pid;
 pub mod static_server;
+pub mod web_watch;

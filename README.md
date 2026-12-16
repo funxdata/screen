@@ -11,6 +11,7 @@ Funxdata 数字大屏与设计软件的桌面外壳。`screen` 负责创建原�
 - **可观测**：日志写入 `<work-dir>/logs/screen.log`，包含启动参数、路径解析、子进程状态、调试命令、WebView 监听事件与 panic。
 - **kiosk 约束**：同源导航白名单、拒绝 `window.open`、禁用右键与缩放快捷键（core 全屏形态额外隐藏光标、置顶、忽略关闭）。
 - **本地项目**：默认加载 `<work-dir>/web/index.html`，入口只挂载 `dependencies-web` 选中项目的 `.js` / `.css`；`screen.json` 记录选择，缺失时自动生成。
+- **自动刷新**：本地项目模式下轮询 `<work-dir>/web` 下的代码文件（html / js / css / json / 图片 / 字体），代码变动后自动重新加载页面；视频、切片与日志等运行产物不触发刷新。
 - **可配置**：`--work-dir` / `SCREEN_HOME`、`--url` / `SCREEN_URL`、`--size`、`--watch`、`--static`、`SCREEN_LOG`。
 - **跨平台**：Windows（WebView2）、macOS（WKWebView）、Linux x86_64（WebKitGTK）、Linux ARM64（默认 Chromium 启动器，规避 RK3588/Panfrost 的 WebKit DMABUF 问题）。ARM64 构建、运行前提与真机测试见 [docs/linux-arm64.md](docs/linux-arm64.md)。
 
