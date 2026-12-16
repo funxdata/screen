@@ -8,13 +8,15 @@
 
 | 层 | 位置 | 只负责 |
 | --- | --- | --- |
-| 平台 | `src/platform/` | 窗口属性（尺寸、标题、边框、全屏）；不接触 WebView |
-| 应用 | `src/application/` | WebView 行为（URL、脚本、DevTools、导航约束）；不创建窗口 |
-| 核心 | `src/core/` | 生命周期编排、进程、路径、日志 |
-| 入口 | `src/main.rs` | 参数解析、初始化顺序、退出码 |
+| 平台 | `src/platform/` | 窗口属性（尺寸、标题、边框、全屏）；接收 `WindowMode`，不接触 WebView |
+| 应用 | `src/application/` | WebView 行为（URL、脚本、DevTools、导航约束、IPC/监听）；不创建窗口 |
+| 核心 | `src/core/` | 生命周期编排、进程、路径、日志、静态服务 |
+| 调试命令 | `src/clis/` | 参数/子命令解析、窗口形态策略、运行中命令通道、WebView 监听解析 |
+| 入口 | `src/main.rs` | 初始化顺序、启动分发、退出码 |
 
 - 新增平台差异优先放到 `platform/<平台>.rs`，用 `#[cfg]` 隔离；不要把平台分支散落在 `main.rs`。
 - `App` 可以持有 `Window`、`WebView` 与 `PidManager`，但不要让 `PidManager` 反向依赖 UI。
+- `clis` 不直接创建窗口或 WebView：窗口形态由 `platform::create_window(WindowMode)` 决定，运行中命令由 `App` 消费后通过 winit/wry API 执行。
 
 ## 2. 代码风格
 
@@ -49,7 +51,7 @@ logging::error(format!("WebView 创建失败: {err}"));
 
 - 禁止在业务代码里直接使用相对当前工作目录的路径。统一走 `core::paths`：
   - 工作目录由 `--work-dir` > `SCREEN_HOME` > 可执行文件目录解析；
-  - PID 文件、日志、`cyctron` 都基于工作目录。
+  - PID 文件、日志、`.clis/` 调试通道、`cyctron` 都基于工作目录。
 - 新增子进程时必须同时处理：
   - 启动失败的可读错误；
   - 退出后的清理（`shutdown()`）；
@@ -71,7 +73,9 @@ logging::error(format!("WebView 创建失败: {err}"));
 - 右键菜单与缩放快捷键的拦截脚本属于 kiosk 约束，删除前必须确认产品需求。
 - 错误页 HTML 必须经过 `escape_html`；任何来自外部（路径、URL、错误信息）的内容都不能直接拼接。
 - URL 只接受 http/https；`file:`、`javascript:` 等协议一律拒绝。
-- start 形态忽略关闭请求是有意设计；新增退出方式必须同时提供受控通道（`screen stop` 或信号）。
+- `clis` 的 `--watch` / `eval` 等调试能力只能经本地 IPC 与命令通道工作，不得放宽导航白名单或 `window.open` 约束。
+- 只有 `type=core` 的 `start` 形态进入 kiosk（隐藏光标、置顶、忽略关闭）；设计软件窗口与 `debug` 可直接关闭。
+- core 全屏形态忽略关闭请求是有意设计；`clis` 的 `size` / `windowed` 在 core 下也必须被拒绝。
 
 ## 7. 依赖管理
 
@@ -87,6 +91,8 @@ logging::error(format!("WebView 创建失败: {err}"));
   - `paths`：查找顺序、候选文件名；
   - `pid`：原子创建、残留回收、存活判断；
   - `browser`：URL 校验、同源导航、HTML 转义；
+  - `clis`：尺寸解析、`core` 全屏 / 设计软件小窗策略、命令通道编解码与收发、监听事件解析与格式化、子命令解析；
+  - `static_server`：路由与 Range；
   - `main`：参数解析与默认值。
 - 测试使用系统临时目录并在结束时清理；不要写死 `$TMPDIR` 路径。
 - 涉及真实进程/窗口的行为（信号、子进程重启、全屏）至少手工冒烟一次，并记录在发布检查清单中。
@@ -96,9 +102,10 @@ logging::error(format!("WebView 创建失败: {err}"));
 - `dytes.json` 是版本事实源，`Cargo.toml` 必须同步；`--version` 自动跟随 Cargo。
 - 发布由 `v<version>` tag 触发 `.github/workflows/release.yml`，普通 push 不发布。
 - 发布前确认：
-  - `cargo fmt/clippy/test` 全绿；
+  - `cargo fmt --all -- --check`、`cargo clippy --all-targets --locked -- -D warnings`、`cargo test --locked` 全绿；
   - `cargo build --release --locked` 成功；
-  - `screen debug` 能打开 DevTools，`screen start` 全屏且无黑条；
+  - `screen debug` 能打开 DevTools，`screen start`（core）全屏且无黑条，设计软件默认小窗口；
+  - `screen clis watch` 可实时监听，`screen clis size` 可调节窗口（core 下被忽略）；
   - `platform-exports` 与实际上传文件名一致。
 
 ## 10. 提交前检查清单

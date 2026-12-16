@@ -1,0 +1,40 @@
+name: Soft Release
+
+on:
+  push:
+    tags:
+      - "soft-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish design_soft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package into soft directory
+        shell: bash
+        working-directory: soft
+        run: |
+          set -euo pipefail
+          # 打包产物统一落在 soft/design_soft 下，exports 相对包目录解析。
+          mkdir -p design_soft
+          if [ -f design_soft/package.sh ]; then
+            bash design_soft/package.sh
+          fi
+
+      - name: Check package
+        uses: dytescn/dytes@v0.3.11
+        with:
+          command: check
+          dir: soft/design_soft
+
+      - name: Publish package
+        uses: dytescn/dytes@v0.3.11
+        with:
+          command: publish
+          dir: soft/design_soft

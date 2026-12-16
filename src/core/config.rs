@@ -541,7 +541,9 @@ fn html_escape(value: &str) -> String {
 }
 
 fn local_url(port: u16) -> String {
-    format!("http://127.0.0.1:{port}/index.html")
+    // 使用根路径而不是 /index.html：前端路由（如 @funxdata/pages）按 pathname 匹配，
+    // 根路径兼容 yumen65/yumen98 等项目与 cyctron 内置首页；静态服务会把 / 映射到 index.html。
+    format!("http://127.0.0.1:{port}/")
 }
 
 fn is_http_url(url: &str) -> bool {
@@ -812,7 +814,7 @@ mod tests {
         let startup = prepare(&dir, None);
         assert_eq!(startup.error, None);
         assert_eq!(startup.port, DEFAULT_PORT);
-        assert_eq!(startup.url, "http://127.0.0.1:44944/index.html");
+        assert_eq!(startup.url, "http://127.0.0.1:44944/");
         assert!(startup.local);
         assert!(startup.verify_entry);
         assert!(paths::index_html_path(&dir).is_file());

@@ -1,16 +1,24 @@
 use crate::application::browser;
+use crate::clis::{channel, window as clis_window};
 use crate::core::config::{self, Startup};
 use crate::core::logging;
 use crate::core::net;
+use crate::core::paths;
 use crate::core::pid::{self, CyctronEvent, PidManager};
-use crate::platform;
+use crate::core::static_server::{self, StaticServer};
+use crate::platform::{self, WindowMode};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::{Key, ModifiersState};
-use winit::window::{Window, WindowId, WindowLevel};
+use winit::window::{Fullscreen, Window, WindowId, WindowLevel};
 use wry::WebView;
+
+/// 运行中调试命令的轮询间隔。
+const CLIS_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// 子进程状态轮询间隔。事件循环本身以约 60Hz 唤醒，轮询做节流。
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -38,16 +46,38 @@ pub struct App {
     startup: Startup,
     pending: Option<PendingLoad>,
     pid: PidManager,
+    work_dir: PathBuf,
+    /// 强制使用内置静态服务（`--static` / `SCREEN_STATIC`），不启动 cyctron。
+    static_serve: bool,
+    /// 本进程启动的内置静态服务；shutdown 时停止。
+    static_server: Option<StaticServer>,
     runtime_error: Option<String>,
     /// 启动后仍有几帧需要主动聚焦（只做一次，帮助窗口拿到键盘焦点）。
     focus_frames: u32,
     last_poll: Instant,
     /// 当前修饰键状态，用于识别 Ctrl+Q 退出快捷键。
     modifiers: ModifiersState,
+    /// 当前窗口形态；clis 调试命令可实时调整。
+    window_mode: WindowMode,
+    /// core 大屏全屏锁定：隐藏光标、置顶并忽略关闭请求，clis 不允许退出全屏。
+    kiosk: bool,
+    webview_options: browser::WebViewOptions,
+    last_clis_poll: Instant,
+    last_window_size: Option<(u32, u32)>,
 }
 
 impl App {
-    pub fn new(debug: bool, startup: Startup, pid: PidManager) -> Self {
+    pub fn new(
+        debug: bool,
+        startup: Startup,
+        pid: PidManager,
+        work_dir: PathBuf,
+        static_serve: bool,
+        window_mode: WindowMode,
+        watch: bool,
+    ) -> Self {
+        // 只有 core 的 start 形态进入 kiosk；设计软件窗口与 debug 均可关闭。
+        let kiosk = !debug && window_mode == WindowMode::Fullscreen;
         Self {
             window: None,
             webview: None,
@@ -55,15 +85,46 @@ impl App {
             startup,
             pending: None,
             pid,
+            work_dir,
+            static_serve,
+            static_server: None,
             runtime_error: None,
             focus_frames: 5,
             last_poll: Instant::now(),
             modifiers: ModifiersState::empty(),
+            window_mode,
+            kiosk,
+            webview_options: browser::WebViewOptions {
+                enable_devtools: debug || watch,
+                monitor: watch,
+            },
+            last_clis_poll: Instant::now(),
+            last_window_size: None,
         }
     }
 
     /// 启动本地运行时。失败时记录错误，窗口仍会打开并显示错误页。
+    ///
+    /// 本地页面优先使用 cyctron；以下情况改用内置静态服务直接托管
+    /// `<work-dir>/web`（不启动 cyctron 进程）：
+    /// - 显式 `--static` / `SCREEN_STATIC`；
+    /// - 工作目录与可执行文件目录均找不到 cyctron（兼容当前系统/调试场景）。
     pub fn start_runtime(&mut self) -> Result<(), String> {
+        if self.startup.local {
+            let no_cyctron = paths::find_cyctron(&self.work_dir).is_none();
+            if self.static_serve || no_cyctron {
+                if no_cyctron && !self.static_serve {
+                    logging::warn("未找到 cyctron，回退到内置静态服务");
+                }
+                logging::info(format!(
+                    "使用内置静态服务: http://127.0.0.1:{}/index.html（不启动 cyctron）",
+                    self.startup.port
+                ));
+                let server = static_server::start(&self.work_dir, self.startup.port)?;
+                self.static_server = Some(server);
+                return Ok(());
+            }
+        }
         self.pid.start_cyctron()
     }
 
@@ -82,6 +143,9 @@ impl App {
 
     /// 统一退出清理，幂等。
     pub fn shutdown(&mut self) {
+        if let Some(mut server) = self.static_server.take() {
+            server.shutdown();
+        }
         self.pid.shutdown();
     }
 
@@ -118,7 +182,7 @@ impl App {
             return;
         };
 
-        match browser::create_error_webview(Some(window), message) {
+        match browser::create_error_webview(Some(window), message, self.webview_options) {
             Ok(view) => self.webview = Some(view),
             Err(err) => logging::error(err),
         }
@@ -154,7 +218,7 @@ impl App {
         if !net::port_ready(port) {
             if now >= pending.deadline {
                 let message = format!(
-                    "本地服务在 {} 秒内未就绪（127.0.0.1:{port}），请检查 cyctron 与 logs/screen.log。",
+                    "本地服务在 {} 秒内未就绪（127.0.0.1:{port}），请检查 cyctron/内置静态服务与 logs/screen.log。",
                     READY_TIMEOUT.as_secs()
                 );
                 logging::error(&message);
@@ -209,13 +273,108 @@ impl App {
             self.show_error(&message);
         }
     }
+
+    /// 消费运行中实例的调试命令（`screen clis ...`）。
+    fn poll_clis_commands(&mut self, now: Instant) {
+        if now.duration_since(self.last_clis_poll) < CLIS_POLL_INTERVAL {
+            return;
+        }
+        self.last_clis_poll = now;
+
+        for line in channel::drain(&self.work_dir) {
+            match channel::parse(&line) {
+                Ok(command) => self.apply_runtime_command(command),
+                Err(err) => logging::warn(format!("[clis] 忽略无效命令 `{line}`: {err}")),
+            }
+        }
+    }
+
+    fn apply_runtime_command(&mut self, command: channel::RuntimeCommand) {
+        use channel::RuntimeCommand;
+
+        match command {
+            RuntimeCommand::Size(size) => {
+                if self.kiosk {
+                    logging::warn("[clis] 当前为 core 全屏形态，必须保持全屏，忽略尺寸调整");
+                    return;
+                }
+                let Some(window) = self.window.as_ref() else {
+                    return;
+                };
+                let _ = window
+                    .request_inner_size(LogicalSize::new(size.width as f64, size.height as f64));
+                self.window_mode = WindowMode::Windowed(size);
+                logging::info(format!("[clis] 窗口大小调整为 {size}"));
+            }
+            RuntimeCommand::Fullscreen => {
+                if self.window_mode == WindowMode::Fullscreen {
+                    return;
+                }
+                let Some(window) = self.window.as_ref() else {
+                    return;
+                };
+                window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                self.window_mode = WindowMode::Fullscreen;
+                logging::info("[clis] 已切换到全屏");
+            }
+            RuntimeCommand::Windowed(size) => {
+                if self.kiosk {
+                    logging::warn("[clis] 当前为 core 全屏形态，必须保持全屏，忽略退出全屏");
+                    return;
+                }
+                let Some(window) = self.window.as_ref() else {
+                    return;
+                };
+                let size = size.unwrap_or(clis_window::DEFAULT_SOFT_SIZE);
+                window.set_fullscreen(None);
+                let _ = window
+                    .request_inner_size(LogicalSize::new(size.width as f64, size.height as f64));
+                self.window_mode = WindowMode::Windowed(size);
+                logging::info(format!("[clis] 已退出全屏，窗口大小 {size}"));
+            }
+            RuntimeCommand::Reload => {
+                let Some(webview) = self.webview.as_ref() else {
+                    return;
+                };
+                if self.startup.url.is_empty() {
+                    logging::warn("[clis] 当前没有可加载的页面地址，忽略重新加载");
+                    return;
+                }
+                match webview.load_url(&self.startup.url) {
+                    Ok(()) => logging::info(format!("[clis] 重新加载页面: {}", self.startup.url)),
+                    Err(err) => logging::error(format!("[clis] 重新加载页面失败: {err}")),
+                }
+            }
+            RuntimeCommand::Devtools => {
+                if !self.webview_options.enable_devtools {
+                    logging::warn(
+                        "[clis] 当前实例未启用 DevTools（请使用 debug 或 clis watch 启动）",
+                    );
+                    return;
+                }
+                if let Some(webview) = self.webview.as_ref() {
+                    webview.open_devtools();
+                    logging::info("[clis] 已打开 DevTools");
+                }
+            }
+            RuntimeCommand::Eval(script) => {
+                let Some(webview) = self.webview.as_ref() else {
+                    return;
+                };
+                match webview.evaluate_script(&script) {
+                    Ok(()) => logging::info(format!("[clis] 已执行脚本: {script}")),
+                    Err(err) => logging::error(format!("[clis] 执行脚本失败: {err}")),
+                }
+            }
+        }
+    }
 }
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        self.window = platform::create_window(event_loop, self.debug);
+        self.window = platform::create_window(event_loop, self.window_mode);
 
-        if !self.debug {
+        if self.kiosk {
             if let Some(window) = self.window.as_ref() {
                 window.set_cursor_visible(false);
                 window.set_window_level(WindowLevel::AlwaysOnTop);
@@ -231,7 +390,7 @@ impl ApplicationHandler for App {
             self.show_error(&error);
         } else if self.startup.local {
             // 先显示占位页，等 cyctron 端口就绪后再加载真实页面。
-            match browser::create_loading_webview(self.window.as_ref()) {
+            match browser::create_loading_webview(self.window.as_ref(), self.webview_options) {
                 Ok(view) => self.webview = Some(view),
                 Err(err) => {
                     logging::error(&err);
@@ -240,7 +399,11 @@ impl ApplicationHandler for App {
             }
             self.arm_pending();
         } else {
-            match browser::create_webview(self.window.as_ref(), &self.startup.url, self.debug) {
+            match browser::create_webview(
+                self.window.as_ref(),
+                &self.startup.url,
+                self.webview_options,
+            ) {
                 Ok(view) => {
                     if self.debug {
                         view.open_devtools();
@@ -270,10 +433,12 @@ impl ApplicationHandler for App {
 
         match event {
             WindowEvent::CloseRequested => {
-                if self.debug {
-                    event_loop.exit();
+                if self.kiosk {
+                    logging::warn(
+                        "忽略关闭请求：core 全屏形态请用 `screen stop`、Ctrl+Q 或退出信号",
+                    );
                 } else {
-                    logging::warn("忽略关闭请求：start 形态请用 `screen stop`、Ctrl+Q 或退出信号");
+                    event_loop.exit();
                 }
             }
             WindowEvent::ModifiersChanged(modifiers) => {
@@ -285,7 +450,19 @@ impl ApplicationHandler for App {
                     event_loop.exit();
                 }
             }
-            WindowEvent::Resized(_) => self.sync_bounds(),
+            WindowEvent::Resized(size) => {
+                self.sync_bounds();
+                if self.webview_options.monitor {
+                    let key = (size.width, size.height);
+                    if self.last_window_size != Some(key) {
+                        self.last_window_size = Some(key);
+                        logging::info(format!(
+                            "[clis] 窗口尺寸变化: {}x{}",
+                            size.width, size.height
+                        ));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -303,6 +480,7 @@ impl ApplicationHandler for App {
         }
 
         self.sync_bounds();
+        self.poll_clis_commands(Instant::now());
 
         if self.focus_frames > 0 {
             if let Some(window) = self.window.as_ref() {

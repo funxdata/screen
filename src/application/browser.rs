@@ -1,7 +1,9 @@
+use crate::clis::monitor;
+use crate::core::logging;
 use crate::core::pid;
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::window::Window;
-use wry::{NewWindowResponse, Rect, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder};
 
 /// 大屏形态下注入的约束：禁用右键菜单与缩放快捷键。
 const KIOSK_SCRIPT: &str = r#"
@@ -77,30 +79,72 @@ pub fn is_allowed_navigation(target: &str, base: &str) -> bool {
     }
 }
 
+/// WebView 调试选项：是否启用 DevTools 与实时监听。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WebViewOptions {
+    pub enable_devtools: bool,
+    pub monitor: bool,
+}
+
+/// 处理页面 IPC：`quit` 退出快捷键与 clis 监听事件，未知消息忽略。
+fn handle_ipc(request: wry::http::Request<String>) {
+    let body = request.body();
+    if monitor::log_message(body) {
+        return;
+    }
+    if body.trim() == "quit" {
+        logging::info("收到 Ctrl+Q 快捷键，准备退出");
+        pid::request_exit();
+    }
+}
+
+/// 为 builder 挂上统一 IPC 与可选的实时监听回调。
+fn with_clis_support<'a>(
+    mut builder: WebViewBuilder<'a>,
+    options: WebViewOptions,
+) -> WebViewBuilder<'a> {
+    builder = builder.with_ipc_handler(handle_ipc);
+
+    if options.monitor {
+        builder = builder
+            .with_initialization_script(monitor::script())
+            .with_on_page_load_handler(|event, url| {
+                let stage = match event {
+                    PageLoadEvent::Started => "开始加载页面",
+                    PageLoadEvent::Finished => "页面加载完成",
+                };
+                logging::info(format!("[clis] {stage}: {url}"));
+            })
+            .with_document_title_changed_handler(|title| {
+                logging::info(format!("[clis] 页面标题: {title}"));
+            });
+    }
+
+    if options.enable_devtools {
+        builder = builder.with_devtools(true);
+    }
+
+    builder
+}
+
 /// 创建 WebView。失败时返回可读错误，由调用方决定是否展示错误页。
-pub fn create_webview(window: Option<&Window>, url: &str, debug: bool) -> Result<WebView, String> {
+pub fn create_webview(
+    window: Option<&Window>,
+    url: &str,
+    options: WebViewOptions,
+) -> Result<WebView, String> {
     let window = window.ok_or_else(|| "窗口尚未创建".to_string())?;
     let allowed_origin = url.to_string();
 
-    let mut builder = WebViewBuilder::new()
+    let builder = WebViewBuilder::new()
         .with_initialization_script("window.IS_DESKTOP = true;")
         .with_initialization_script(KIOSK_SCRIPT)
         .with_bounds(window_rect(window))
         .with_url(url)
         .with_hotkeys_zoom(false)
         .with_navigation_handler(move |target| is_allowed_navigation(&target, &allowed_origin))
-        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .with_ipc_handler(|request| {
-            // 目前只有 Ctrl+Q 会发消息；未知消息忽略。
-            if request.body().trim() == "quit" {
-                crate::core::logging::info("收到 Ctrl+Q 快捷键，准备退出");
-                pid::request_exit();
-            }
-        });
-
-    if debug {
-        builder = builder.with_devtools(true);
-    }
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
+    let builder = with_clis_support(builder, options);
 
     builder
         .build(window)
@@ -108,21 +152,32 @@ pub fn create_webview(window: Option<&Window>, url: &str, debug: bool) -> Result
 }
 
 /// 创建本地服务启动期间的占位页。纯本地 HTML，不请求任何外部资源。
-pub fn create_loading_webview(window: Option<&Window>) -> Result<WebView, String> {
+pub fn create_loading_webview(
+    window: Option<&Window>,
+    options: WebViewOptions,
+) -> Result<WebView, String> {
     let window = window.ok_or_else(|| "窗口尚未创建".to_string())?;
-    WebViewBuilder::new()
+    let builder = WebViewBuilder::new()
         .with_bounds(window_rect(window))
-        .with_html(loading_html())
+        .with_html(loading_html());
+    let builder = with_clis_support(builder, options);
+    builder
         .build(window)
         .map_err(|err| format!("占位页创建失败: {err}"))
 }
 
 /// 创建内置错误页，避免大屏只剩黑屏。
-pub fn create_error_webview(window: Option<&Window>, message: &str) -> Result<WebView, String> {
+pub fn create_error_webview(
+    window: Option<&Window>,
+    message: &str,
+    options: WebViewOptions,
+) -> Result<WebView, String> {
     let window = window.ok_or_else(|| "窗口尚未创建".to_string())?;
-    WebViewBuilder::new()
+    let builder = WebViewBuilder::new()
         .with_bounds(window_rect(window))
-        .with_html(error_html(message))
+        .with_html(error_html(message));
+    let builder = with_clis_support(builder, options);
+    builder
         .build(window)
         .map_err(|err| format!("错误页创建失败: {err}"))
 }

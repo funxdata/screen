@@ -12,11 +12,12 @@ description: screen 桌面外壳的开发规范：分层边界、错误与日志
 | 改动内容 | 放置位置 |
 | --- | --- |
 | 窗口尺寸、边框、全屏、平台属性 | `src/platform/<平台>.rs` |
-| WebView、URL、导航约束、错误页 | `src/application/browser.rs` |
-| 生命周期、进程、路径、日志 | `src/core/` |
-| 参数解析、初始化顺序、退出码 | `src/main.rs` |
+| WebView、URL、导航约束、错误页、监听 IPC | `src/application/browser.rs` |
+| 生命周期、进程、路径、日志、静态服务 | `src/core/` |
+| 调试子命令、窗口尺寸策略、clis 命令通道、监听解析 | `src/clis/` |
+| 初始化顺序、启动分发、退出码 | `src/main.rs` |
 
-禁止跨层直连：`platform` 不碰 WebView，`application` 不创建窗口，`PidManager` 不依赖 UI。
+禁止跨层直连：`platform` 不碰 WebView，`application` 不创建窗口，`PidManager` 不依赖 UI；`clis` 不直接创建窗口/WebView，由 `platform::create_window(WindowMode)` 与 `App` 执行。
 
 ## 2. 实现时的硬性要求
 
@@ -50,7 +51,10 @@ description: screen 桌面外壳的开发规范：分层边界、错误与日志
 - `paths`：工作目录、cyctron 查找顺序与候选名；
 - `pid`：PID 解析、原子创建、残留回收、存活判断；
 - `browser`：URL 校验、同源导航、HTML 转义；
+- `clis`：尺寸解析、`type=core` 全屏 / 设计软件小窗策略、命令通道编解码与收发、监听事件解析、子命令解析；
 - `main`：参数解析与默认值。
+
+窗口形态硬约束：`type=core` 的 `start` 必须全屏（clis `size` / `windowed` 被拒绝）；`design_soft` 或未声明类型默认小窗口；`debug` 始终可调窗口。调试能力不得放宽 WebView 安全约束：`--watch` 仅通过本地 IPC 上报，`eval` 通过命令通道执行，导航白名单与 `window.open` 拒绝保持不变。
 
 测试使用系统临时目录并清理；不要写死 `$TMPDIR`。
 
@@ -58,8 +62,8 @@ description: screen 桌面外壳的开发规范：分层边界、错误与日志
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
 ```
 
 三项全绿再提交；不要用 `#[allow(...)]` 绕过 clippy。

@@ -24,3 +24,6 @@ logs/
 # 本地放置的运行时依赖与打包残留
 cyctron*
 AppDir*
+
+# clis 调试命令通道
+.clis/

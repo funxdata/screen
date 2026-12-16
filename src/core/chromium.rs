@@ -15,7 +15,9 @@
 use crate::core::config;
 use crate::core::logging;
 use crate::core::net;
+use crate::core::paths;
 use crate::core::pid::{self, CyctronEvent, PidManager};
+use crate::core::static_server::{self, StaticServer};
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -97,7 +99,7 @@ pub fn build_args(url: &str, work_dir: &Path, debug: bool) -> Vec<String> {
 }
 
 /// 运行 ARM64 Chromium 模式。
-pub fn run(debug: bool, work_dir: PathBuf, url: Option<String>) -> i32 {
+pub fn run(debug: bool, work_dir: PathBuf, url: Option<String>, static_serve: bool) -> i32 {
     if let Err(err) = logging::init(&work_dir) {
         eprintln!("日志初始化失败: {err}");
     }
@@ -138,8 +140,23 @@ pub fn run(debug: bool, work_dir: PathBuf, url: Option<String>) -> i32 {
     logging::info(format!("Chromium 路径: {}", browser.display()));
 
     let mut startup_error = startup.error.clone();
+    let mut static_server_handle: Option<StaticServer> = None;
     if startup_error.is_none() {
-        if let Err(err) = pid_manager.start_cyctron() {
+        let use_static =
+            startup.local && (static_serve || paths::find_cyctron(&work_dir).is_none());
+        if use_static {
+            logging::info(format!(
+                "使用内置静态服务: http://127.0.0.1:{}/index.html（不启动 cyctron）",
+                startup.port
+            ));
+            match static_server::start(&work_dir, startup.port) {
+                Ok(server) => static_server_handle = Some(server),
+                Err(err) => {
+                    logging::error(format!("启动内置静态服务失败: {err}"));
+                    startup_error = Some(err);
+                }
+            }
+        } else if let Err(err) = pid_manager.start_cyctron() {
             logging::error(format!("启动 cyctron 失败: {err}"));
             // 显式指定外部页面时，cyctron 失败只告警，不阻断加载。
             if startup.local {
@@ -192,6 +209,7 @@ pub fn run(debug: bool, work_dir: PathBuf, url: Option<String>) -> i32 {
     }
 
     runner.stop();
+    drop(static_server_handle);
     pid_manager.shutdown();
     logging::info("已退出");
     0

@@ -140,7 +140,7 @@ cyctron 是本地 HTTP + WebSocket + SSE 服务，源码位于 `funxdata/cyctron
 ### R1 默认加载本地页面
 
 - **R1.1** 删除公网默认值。未提供 `--url` / `SCREEN_URL` 时，最终 URL 为
-  `http://127.0.0.1:<port>/index.html`。
+  `http://127.0.0.1:<port>/`（根路径，兼容前端路由与 cyctron 内置首页；内置静态服务把 `/` 映射到 `web/index.html`）。
 - **R1.2** 默认端口 `44944`；URL 主机固定使用 `127.0.0.1`
   （cyctron 实际监听 `0.0.0.0`，但 screen 只访问回环地址）。
 - **R1.3** `--url` 与 `SCREEN_URL` 保留为显式覆盖，用于连接
@@ -249,8 +249,8 @@ cyctron 是本地 HTTP + WebSocket + SSE 服务，源码位于 `funxdata/cyctron
 1. `--url`
 2. `SCREEN_URL`
 3. `screen.json` 的 `url`
-4. `screen.json` 的 `project` → 本地 `http://127.0.0.1:<port>/index.html`
-5. 自动选择（唯一/第一个）→ 本地 `http://127.0.0.1:<port>/index.html`
+4. `screen.json` 的 `project` → 本地 `http://127.0.0.1:<port>/`
+5. 自动选择（唯一/第一个）→ 本地 `http://127.0.0.1:<port>/`
 
 CLI/环境变量的非法值保持现有退出码 2；配置层非法值走错误页。启动日志必须打印
 最终生效来源（cli/env/config/auto）与最终 URL。
@@ -310,7 +310,7 @@ CLI/环境变量的非法值保持现有退出码 2；配置层非法值走错�
 | AC3 | 单依赖自动选中；多依赖未改配置时取清单第一个 |
 | AC4 | `<work-dir>/web/index.html` 只包含选中项目的 `.js` / `.css`，重复启动内容不变则不重写 |
 | AC5 | 配置非法/项目缺失/无资产时显示错误页，配置文件保持原样 |
-| AC6 | cyctron 以工作目录为 CWD、44944 端口启动；本地 URL 为 `/index.html` |
+| AC6 | cyctron 以工作目录为 CWD、44944 端口启动；本地 URL 为 `/`，入口自检仍请求 `/index.html` |
 | AC7 | cyctron 启动慢于窗口时，先显示占位页，就绪后自动加载，无需手动刷新 |
 | AC8 | cyctron 不支持 `web/index.html` 时给出明确错误页，而不是静默显示内置首页 |
 | AC9 | `--url` / `SCREEN_URL` 仍可覆盖并正常加载 dev server |

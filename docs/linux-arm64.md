@@ -76,8 +76,8 @@ file target/release/screen    # 期望 ELF 64-bit ... ARM aarch64
 ## 3. 发布
 
 ```bash
-git tag v1.0.11
-git push origin v1.0.11
+git tag v1.0.13
+git push origin v1.0.13
 ```
 
 `v*` tag 触发 `.github/workflows/release.yml`：
@@ -149,7 +149,7 @@ cyctron 的 ARM64 产物由 `sys/cyctron` 发布（平台键 `arm`，产物 `cyc
 ### 5.1 获取产物
 
 ```bash
-curl -fLO https://packages.funxdata.com/core/screen/1.0.11/arm/screen.arm
+curl -fLO https://packages.funxdata.com/core/screen/1.0.13/arm/screen.arm
 chmod +x screen.arm
 ```
 
@@ -177,7 +177,9 @@ chromium-browser --version
 chmod +x cyctron.arm
 ```
 
-如果使用 dytes 安装，安装器会创建无后缀 `cyctron` 入口，screen 会优先使用它。
+如果使用 dytes 安装，安装器会创建无后缀 `cyctron` 入口，screen 会优先使用它。若目录中没有 `cyctron.arm`，screen 会自动回退内置静态服务托管 `web/`；也可显式加 `--static`。
+
+注意：带 `--size` 或 `--watch` 等 clis 调试参数时，ARM64 会改走 WebKit 路径（不走 Chromium 启动器）；大屏 `start` 默认仍使用 Chromium。
 
 ### 5.4 冒烟
 

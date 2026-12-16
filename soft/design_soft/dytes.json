@@ -1,0 +1,9 @@
+{
+  "author": "funxdata",
+  "description": "design_soft package",
+  "exports": {},
+  "name": "design_soft",
+  "type": "design_soft",
+  "uuid": "b986aa18-965b-4d1c-ae0f-65f85736913d",
+  "version": "0.1.0"
+}
