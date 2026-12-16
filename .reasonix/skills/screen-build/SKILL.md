@@ -11,7 +11,7 @@ description: 构建 screen 的 release 产物、核对版本、打 tag 发布并
 
 `dytes.json` 是发布版本的事实源：
 
-- `dytes.json` 的 `version`（当前 `1.0.13`）；
+- `dytes.json` 的 `version`（当前 `1.0.14`）；
 - `Cargo.toml` 的 `[package].version`；
 - `screen --version` 由 `env!("CARGO_PKG_VERSION")` 自动跟随，无需手改。
 
@@ -44,12 +44,14 @@ cargo build --release --locked
 
 冒烟项：
 
-- `screen debug`：普通窗口，DevTools 自动打开；`--size` 可指定窗口大小；
+- `screen debug`：普通窗口，DevTools 自动打开，图标显示为 `icons/screen.png` 生成的图标；`--size` 可指定窗口大小；
 - `screen start`：`dytes.json type=core` 时无边框全屏、光标隐藏、置顶、忽略关闭请求；设计软件（`design_soft`）默认小窗口；
+- 全屏关闭：`Ctrl+Q` 在主页面 / iframe / 占位页 / 错误页都生效（Linux 有 GTK 原生按键兜底），`screen clis quit` 可作为远程退出；
 - `screen clis watch` / `--watch`：实时输出页面 console、错误、加载、标题与尺寸事件到日志；
 - `screen clis size 1024x600`：运行中实时调整窗口大小（core 全屏时忽略）；
 - `screen stop`：能结束实例并删除 `run.pid`；
 - 缺少 `cyctron` 时回退内置静态服务（需存在 `web/index.html`）；静态服务失败或 WebView 创建失败时窗口内出现错误页，而不是黑屏；
+- Windows exe 资源图标（`icons/screen.ico`）可被系统提取；
 - 日志文件包含启动参数、窗口形态、cyctron 路径、clis 事件与失败原因。
 
 Windows release 无控制台，`println!` 不可见，改看 `logs/screen.log`。
@@ -59,8 +61,8 @@ Windows release 无控制台，`println!` 不可见，改看 `logs/screen.log`�
 发布由 `.github/workflows/release.yml` 在推送 `v*` tag 时触发：
 
 ```bash
-git tag v1.0.13
-git push origin v1.0.13
+git tag v1.0.14
+git push origin v1.0.14
 ```
 
 流程：

@@ -15,7 +15,12 @@ pub fn script() -> &'static str {
   var prefix = '__SCREEN_CLIS__';
   var send = function (payload) {
     try {
-      window.ipc.postMessage(prefix + JSON.stringify(payload));
+      var message = prefix + JSON.stringify(payload);
+      if (window.ipc && window.ipc.postMessage) {
+        window.ipc.postMessage(message);
+      } else if (window.parent && window.parent !== window) {
+        window.parent.postMessage(message, '*');
+      }
     } catch (e) {}
   };
   var describe = function (value) {
@@ -240,6 +245,7 @@ mod tests {
         assert!(js.contains("console[level]"));
         assert!(js.contains("unhandledrejection"));
         assert!(js.contains("window.ipc.postMessage"));
+        assert!(js.contains("window.parent.postMessage"));
     }
 
     #[test]

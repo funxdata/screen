@@ -36,7 +36,7 @@ cargo build --release --locked
 
 `Cargo.lock` 由仓库跟踪，发布与 CI 使用 `--locked` 校验清单与锁文件一致。
 
-Windows 产物会嵌入 `icons/piksel.ico`（`build.rs`）。
+Windows 产物会通过 `build.rs`（`winres`）嵌入 `icons/screen.ico`（多尺寸 16~256）；运行时窗口/任务栏图标由 `icons/screen_64.rgba` 设置（Windows / Linux）；`icons/screen.icns` 提供给 macOS `.app` 打包。图标源文件为 `icons/screen.png`。
 
 ## 4. 运行
 
@@ -60,6 +60,7 @@ Windows 产物会嵌入 `icons/piksel.ico`（`build.rs`）。
 ./target/release/screen clis eval "document.title"
 ./target/release/screen clis fullscreen
 ./target/release/screen clis windowed 960x600
+./target/release/screen clis quit
 
 # 指向本地 dev server（跳过本地项目解析）
 ./target/release/screen debug --url http://localhost:5173
@@ -106,11 +107,13 @@ cyctron 需要支持 `/index.html` 磁盘优先；否则 screen 在启动自检�
 
 - `clis` 子命令（除 `watch`）写入 `<work-dir>/.clis/cmd`，运行中的实例每 100ms 消费一次，无需重启；
 - 真实监听内容包括：`console.*`、页面 JS 错误、未处理 Promise 拒绝、`DOMContentLoaded` / `load`、页面标题变化、防抖后的页面 `resize`（`innerWidth/innerHeight/devicePixelRatio`）、wry 页面加载开始/完成与窗口尺寸变化；
-- 监听事件以 `[clis]` 前缀写入 `logs/screen.log` 并输出到 stderr；`core` 全屏形态拒绝 `size` / `windowed` 命令。
+- 监听事件以 `[clis]` 前缀写入 `logs/screen.log` 并输出到 stderr；`core` 全屏形态拒绝 `size` / `windowed` 命令；
+- `screen clis quit` 发送优雅退出命令，Chromium 启动器模式也会轮询该通道。
 
 ### 退出方式
 
-- `core` 全屏 `start` 形态忽略标题栏关闭 / `Alt+F4`，请使用 `screen stop`、`Ctrl+Q`、`SIGTERM`（Unix）或结束进程。
+- `core` 全屏 `start` 形态忽略标题栏关闭 / `Alt+F4`，可用 `Ctrl+Q`（macOS `Cmd+Q`）、`screen clis quit`、`screen stop`、`SIGTERM`（Unix）或结束进程。
+- `Ctrl+Q` 的 JS 捕获注入主 frame 与全部 iframe（子 frame 经 `postMessage` 逐级转发）；Linux 额外在 WebKitGTK 控件上监听 GTK 原生按键，不依赖页面内容。
 - 设计软件窗口与 `debug` 形态可以直接关闭窗口。
 - 第一次 `SIGINT` / `SIGTERM` 走优雅退出；Unix 上第二次信号恢复默认行为强制退出。
 
@@ -134,13 +137,13 @@ cargo test --locked
 
 发布步骤：
 
-1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.13`），并同步 `Cargo.lock`。
+1. 更新 `dytes.json` 与 `Cargo.toml` 到同一版本（当前 `1.0.14`），并同步 `Cargo.lock`。
 2. 本地执行第 5 节的三项检查，并跑一次 `cargo build --release --locked`。
 3. 打 tag 并推送：
 
    ```bash
-   git tag v1.0.13
-   git push origin v1.0.13
+   git tag v1.0.14
+   git push origin v1.0.14
    ```
 
 `release.yml` 依次执行：

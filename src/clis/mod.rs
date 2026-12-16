@@ -84,6 +84,8 @@ pub enum ClisCommand {
         /// 可选窗口尺寸 WxH
         size: Option<String>,
     },
+    /// 通知运行中的实例优雅退出（等价 Ctrl+Q / screen stop）
+    Quit,
 }
 
 /// 启动时的调试选项。
@@ -140,6 +142,7 @@ pub fn send_cli_command(work_dir: &Path, command: &ClisCommand) -> Result<String
             };
             (channel::RuntimeCommand::Windowed(size), message)
         }
+        ClisCommand::Quit => (channel::RuntimeCommand::Quit, "已发送退出命令".to_string()),
     };
 
     channel::send(work_dir, &runtime)?;
@@ -210,6 +213,14 @@ mod tests {
             fullscreen.command,
             Some(Commands::Clis {
                 command: ClisCommand::Fullscreen
+            })
+        ));
+
+        let quit = Args::try_parse_from(["screen", "clis", "quit"]).unwrap();
+        assert!(matches!(
+            quit.command,
+            Some(Commands::Clis {
+                command: ClisCommand::Quit
             })
         ));
     }

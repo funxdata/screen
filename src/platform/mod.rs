@@ -35,6 +35,16 @@ impl std::fmt::Display for WindowSize {
     }
 }
 
+/// 窗口图标（64x64 RGBA，由 `icons/screen.png` 生成）。
+///
+/// Windows / Linux 用于任务栏与 Alt-Tab；macOS 忽略窗口图标（Dock 图标由 .app 包提供）。
+pub fn app_icon() -> Option<winit::window::Icon> {
+    const SIZE: u32 = 64;
+    static RGBA: &[u8] = include_bytes!("../../icons/screen_64.rgba");
+    debug_assert_eq!(RGBA.len(), (SIZE * SIZE * 4) as usize);
+    winit::window::Icon::from_rgba(RGBA.to_vec(), SIZE, SIZE).ok()
+}
+
 /// 窗口形态：全屏（core 大屏必须全屏）或可调大小的普通窗口（设计软件 / 调试）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowMode {

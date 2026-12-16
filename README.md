@@ -64,6 +64,7 @@ cargo build --release --locked
 | `screen clis watch` | 以调试形态启动并实时监听 WebView（console / 错误 / 加载 / 尺寸） |
 | `screen clis reload` / `devtools` / `eval <JS>` | 通知运行中实例重新加载 / 打开 DevTools / 执行 JS |
 | `screen clis fullscreen` / `windowed [WxH]` | 让运行中实例进入 / 退出全屏（`core` 始终全屏） |
+| `screen clis quit` | 通知运行中实例优雅退出（等价 Ctrl+Q / `screen stop`；Chromium 模式同样支持） |
 
 | 参数 / 环境变量 | 说明 | 默认值 |
 | --- | --- | --- |
@@ -75,6 +76,8 @@ cargo build --release --locked
 | `SCREEN_LOG` | 日志级别：`info`、`warn`、`error`、`off` | `info` |
 
 默认窗口策略：工作目录 `dytes.json` 的 `type=core` 时 `start` 必须全屏；未声明类型或 `design_soft` 按设计软件使用可调小窗口；`debug` 始终是可调窗口。`clis` 命令通过 `<work-dir>/.clis/cmd` 文件通道实时生效，监听事件写入 `logs/screen.log` 并输出到 stderr。
+
+全屏退出快捷键 `Ctrl+Q`（macOS `Cmd+Q`）覆盖主页面、iframe、占位页与错误页：脚本以全部 frame 注入并通过 `postMessage` 逐级转发到顶层 IPC；Linux 额外在 GTK WebKit 控件上监听原生按键（X11 / Wayland 都生效）。Chromium 启动器模式使用 `screen clis quit` 或 `screen stop`。
 
 ## 本地项目加载
 
@@ -99,7 +102,7 @@ screen 以工作目录为基准解析本地页面：
 
 ## 运行时约定
 
-- **退出**：`core` 全屏形态请使用 `screen stop`、`SIGTERM`（Unix）或结束进程；`debug` 与设计软件窗口可直接关闭。Unix 上第二次信号强制退出。
+- **退出**：`core` 全屏形态按 `Ctrl+Q`，或执行 `screen clis quit` / `screen stop` / `SIGTERM`（Unix）或结束进程；`debug` 与设计软件窗口可直接关闭。Unix 上第二次信号强制退出。
 - **单实例**：同一工作目录只允许一个实例；残留的 `run.pid` 会在下次启动时自动回收。
 - **错误页**：WebView 创建失败或 `cyctron` 连续启动失败时，窗口内显示可读错误页，而不是黑屏。
 - **日志**：`<work-dir>/logs/screen.log`，只追加、不轮转。
@@ -126,7 +129,11 @@ screen 以工作目录为基准解析本地页面：
 ├── soft/design_soft/        # 设计软件包（type=design_soft）
 ├── docs/                    # 架构、构建、开发规范
 ├── .github/workflows/       # release.yml（core 四平台）与 soft.yml（design_soft）
-├── icons/piksel.ico         # Windows 图标
+├── icons/                   # 应用图标（screen.png 为源图）
+│   ├── screen.png           # 512x512 源图
+│   ├── screen.ico           # Windows 多尺寸资源（build.rs 嵌入 exe）
+│   ├── screen.icns          # macOS 图标（供 .app 打包使用）
+│   └── screen_64.rgba       # 64x64 RGBA，运行时窗口图标（各平台窗口）
 ├── build.rs                 # Windows 资源编译
 └── dytes.json               # 包描述、版本与发布配置
 ```

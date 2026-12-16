@@ -74,6 +74,7 @@ logging::error(format!("WebView 创建失败: {err}"));
 - 错误页 HTML 必须经过 `escape_html`；任何来自外部（路径、URL、错误信息）的内容都不能直接拼接。
 - URL 只接受 http/https；`file:`、`javascript:` 等协议一律拒绝。
 - `clis` 的 `--watch` / `eval` 等调试能力只能经本地 IPC 与命令通道工作，不得放宽导航白名单或 `window.open` 约束。
+- 退出快捷键必须保持多通道：WebView JS（全 frame + iframe 转发）、Linux GTK 原生按键（`key-press-event`）、winit 键盘兜底、`screen clis quit` / `screen stop` / 信号；新增 WebView 创建路径必须经过 `browser::with_clis_support` 与 `install_native_shortcuts`。
 - 只有 `type=core` 的 `start` 形态进入 kiosk（隐藏光标、置顶、忽略关闭）；设计软件窗口与 `debug` 可直接关闭。
 - core 全屏形态忽略关闭请求是有意设计；`clis` 的 `size` / `windowed` 在 core 下也必须被拒绝。
 
@@ -105,7 +106,9 @@ logging::error(format!("WebView 创建失败: {err}"));
   - `cargo fmt --all -- --check`、`cargo clippy --all-targets --locked -- -D warnings`、`cargo test --locked` 全绿；
   - `cargo build --release --locked` 成功；
   - `screen debug` 能打开 DevTools，`screen start`（core）全屏且无黑条，设计软件默认小窗口；
-  - `screen clis watch` 可实时监听，`screen clis size` 可调节窗口（core 下被忽略）；
+  - `screen clis watch` 可实时监听，`screen clis size` 可调节窗口（core 下被忽略），`screen clis quit` 可优雅退出；
+  - Ubuntu / Linux 下 `Ctrl+Q` 在主页面、iframe、占位页与错误页均能退出；
+  - Windows exe 资源与窗口图标显示 `icons/screen.png` 生成的图标；
   - `platform-exports` 与实际上传文件名一致。
 
 ## 10. 提交前检查清单

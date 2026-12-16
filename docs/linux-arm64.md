@@ -76,8 +76,8 @@ file target/release/screen    # 期望 ELF 64-bit ... ARM aarch64
 ## 3. 发布
 
 ```bash
-git tag v1.0.13
-git push origin v1.0.13
+git tag v1.0.14
+git push origin v1.0.14
 ```
 
 `v*` tag 触发 `.github/workflows/release.yml`：
@@ -149,7 +149,7 @@ cyctron 的 ARM64 产物由 `sys/cyctron` 发布（平台键 `arm`，产物 `cyc
 ### 5.1 获取产物
 
 ```bash
-curl -fLO https://packages.funxdata.com/core/screen/1.0.13/arm/screen.arm
+curl -fLO https://packages.funxdata.com/core/screen/1.0.14/arm/screen.arm
 chmod +x screen.arm
 ```
 

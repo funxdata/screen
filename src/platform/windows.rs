@@ -6,6 +6,7 @@ use winit::window::Window;
 pub fn create_window(event_loop: &ActiveEventLoop, mode: WindowMode) -> Option<Window> {
     let mut attrs = Window::default_attributes()
         .with_title("Screen")
+        .with_window_icon(crate::platform::app_icon())
         .with_inner_size(LogicalSize::new(1920.0, 1080.0));
 
     match mode {

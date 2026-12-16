@@ -149,9 +149,12 @@ Windows 的 GUI 子系统进程默认不附加控制台，`CTRL_LOGOFF` / `CTRL_
 `browser::create_webview` / `create_loading_webview` / `create_error_webview` 共享 `WebViewOptions`（`enable_devtools`、`monitor`），并统一挂载 IPC：
 
 - 注入 `window.IS_DESKTOP = true`；
-- 用 `with_navigation_handler` 只允许与配置 URL 同源的导航，`about:blank` 放行；
+- 窗口与任务栏图标来自 `icons/screen_64.rgba`（`platform::app_icon()`）；Windows 可执行文件图标由 `build.rs` 嵌入 `icons/screen.ico`；
+- `with_navigation_handler` 只允许与配置 URL 同源的导航，`about:blank` 放行；
 - 用 `with_new_window_req_handler` 拒绝 `window.open`；
-- 注入脚本禁用右键菜单，并拦截 `Ctrl` + `+/-/0` 与 `Ctrl` + 滚轮缩放；
+- kiosk 脚本注入主 frame 与**全部 iframe**（`with_initialization_script_for_main_only(..., false)`）：禁用右键菜单、拦截 `Ctrl` + `+/-/0` 与 `Ctrl` + 滚轮缩放、捕获 `Ctrl+Q` / `Cmd+Q`（`event.code === 'KeyQ'` 不依赖键盘布局与大小写）；
+- iframe 没有 `window.ipc` 时通过 `window.postMessage` 把退出/监听消息逐级转发到顶层 frame，再由宿主 IPC 接收；
+- Linux 额外在 WebKitGTK 控件上连接 GTK `key-press-event`（`WebViewExtUnix::webview()`），原生捕获 `Ctrl+Q`，不依赖页面脚本、输入法或 iframe 注入；
 - IPC 处理 `quit`（Ctrl+Q / Cmd+Q）；以 `__SCREEN_CLIS__` 开头的消息交给 `clis::monitor`；
 - `with_hotkeys_zoom(false)`：仅在 Windows 生效，macOS / Linux 由 wry 文档标注为不支持；
 - debug 形态创建后调用 `open_devtools()`；
@@ -195,6 +198,7 @@ kiosk 行为只属于 core 全屏 `start` 形态（`kiosk = !debug && Fullscreen
 | `reload` | 重新加载当前 URL |
 | `devtools` | 打开 DevTools（需以 `debug` / `clis watch` 启动） |
 | `eval <JS>` | 在页面执行脚本（JSON 字符串转义，支持多行） |
+| `quit` | 优雅退出（`pid::request_exit`）；Chromium 启动器模式也会消费该命令 |
 
 - 命令通道对空目录/无运行实例是弱一致：命令留在文件中，下个实例启动后消费。
 - App 轮询还负责 `clis` 命令执行后的 bounds 同步（`Resized` → `sync_bounds`）。
@@ -212,7 +216,7 @@ Linux 的 `about_to_wait` 每轮泵送 GTK 事件，并以 `ControlFlow::WaitUnt
 ## 11. 包结构与发布
 
 - 本仓库包含两个 dytes 包：
-  - `./dytes.json`：`screen`，`type=core`，版本 `1.0.13`，远程前缀 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）；
+  - `./dytes.json`：`screen`，`type=core`，版本 `1.0.14`，远程前缀 `core/`（`dytes install core screen` 读取 `core/screen/dytes.json`）；
   - `soft/design_soft/dytes.json`：`design_soft`，由 `.github/workflows/soft.yml` 在 `soft-v*` tag 或手动触发时打包发布。
 - `Cargo.toml` 的 `version` 必须与根 `dytes.json` 一致；`screen --version` 使用 `env!("CARGO_PKG_VERSION")`。
 - `.github/workflows/release.yml` 由 `v*` tag 触发：

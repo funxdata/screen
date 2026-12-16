@@ -366,6 +366,10 @@ impl App {
                     Err(err) => logging::error(format!("[clis] 执行脚本失败: {err}")),
                 }
             }
+            RuntimeCommand::Quit => {
+                logging::info("[clis] 收到退出命令，准备退出");
+                pid::request_exit();
+            }
         }
     }
 }

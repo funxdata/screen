@@ -19,6 +19,7 @@ pub enum RuntimeCommand {
     Reload,
     Devtools,
     Eval(String),
+    Quit,
 }
 
 /// 命令通道目录：`<work-dir>/.clis`。
@@ -43,6 +44,7 @@ pub fn encode(command: &RuntimeCommand) -> String {
             "eval {}",
             serde_json::to_string(script).unwrap_or_else(|_| "\"\"".to_string())
         ),
+        RuntimeCommand::Quit => "quit".to_string(),
     }
 }
 
@@ -95,6 +97,13 @@ pub fn parse(line: &str) -> Result<RuntimeCommand, String> {
                 return Err("eval 脚本不能为空".to_string());
             }
             Ok(RuntimeCommand::Eval(script))
+        }
+        "quit" => {
+            if rest.is_empty() {
+                Ok(RuntimeCommand::Quit)
+            } else {
+                Err(format!("quit 不接受参数: {rest}"))
+            }
         }
         other => Err(format!("未知调试命令: {other}")),
     }
@@ -155,6 +164,7 @@ mod tests {
             RuntimeCommand::Reload,
             RuntimeCommand::Devtools,
             RuntimeCommand::Eval("location.reload(\"a\\nb\")".to_string()),
+            RuntimeCommand::Quit,
         ];
         for case in cases {
             let line = encode(&case);

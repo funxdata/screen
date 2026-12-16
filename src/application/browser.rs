@@ -5,27 +5,52 @@ use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::window::Window;
 use wry::{NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder};
 
-/// 大屏形态下注入的约束：禁用右键菜单与缩放快捷键。
+/// kiosk 形态下注入的约束与退出快捷键：禁用右键菜单与缩放，Ctrl+Q（macOS 为 Cmd+Q）请求退出。
+///
+/// 脚本会注入主 frame 与所有 iframe：
+/// - 有原生 IPC 时直接 `window.ipc.postMessage('quit')`；
+/// - 没有（Linux WebKitGTK 的 iframe 不注入 `window.ipc`）时用 `postMessage`
+///   逐级向父 frame 转发，直到顶层 frame 经 IPC 通知宿主。
 const KIOSK_SCRIPT: &str = r#"
-document.addEventListener('contextmenu', event => event.preventDefault(), true);
-window.addEventListener('wheel', event => {
-    if (event.ctrlKey) event.preventDefault();
-}, { passive: false });
-window.addEventListener('keydown', event => {
-    if (event.ctrlKey && ['+', '-', '=', '0'].includes(event.key)) {
-        event.preventDefault();
-    }
-    // Ctrl+Q（macOS 为 Cmd+Q）：请求退出。键盘事件由 WebView 接收，
-    // 只能经 IPC 通知宿主进程，winit 的窗口事件收不到。
-    if ((event.ctrlKey || event.metaKey) && !event.altKey &&
-        (event.key === 'q' || event.key === 'Q')) {
-        event.preventDefault();
-        event.stopPropagation();
+(function () {
+    if (window.__SCREEN_KIOSK_READY__) return;
+    window.__SCREEN_KIOSK_READY__ = true;
+
+    const QUIT_TOKEN = '__SCREEN_QUIT__';
+    const forward = function (message) {
         if (window.ipc && window.ipc.postMessage) {
-            window.ipc.postMessage('quit');
+            window.ipc.postMessage(message);
+        } else if (window.parent && window.parent !== window) {
+            window.parent.postMessage(message, '*');
         }
-    }
-}, true);
+    };
+
+    window.addEventListener('message', event => {
+        if (typeof event.data !== 'string') return;
+        if (event.data === QUIT_TOKEN) {
+            forward('quit');
+        } else if (event.data.startsWith('__SCREEN_CLIS__')) {
+            forward(event.data);
+        }
+    }, true);
+
+    document.addEventListener('contextmenu', event => event.preventDefault(), true);
+    window.addEventListener('wheel', event => {
+        if (event.ctrlKey) event.preventDefault();
+    }, { passive: false });
+    window.addEventListener('keydown', event => {
+        if (event.ctrlKey && ['+', '-', '=', '0'].includes(event.key)) {
+            event.preventDefault();
+        }
+        // `event.code` 不依赖键盘布局、大小写与输入法；Alt 组合键留给系统。
+        const isQ = event.code === 'KeyQ' || event.key === 'q' || event.key === 'Q';
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && isQ) {
+            event.preventDefault();
+            event.stopPropagation();
+            forward('quit');
+        }
+    }, true);
+})();
 "#;
 
 /// 计算 WebView 应占的窗口矩形。
@@ -98,16 +123,23 @@ fn handle_ipc(request: wry::http::Request<String>) {
     }
 }
 
-/// 为 builder 挂上统一 IPC 与可选的实时监听回调。
+/// 为 builder 挂上统一 IPC、kiosk 快捷键脚本与可选的实时监听回调。
+///
+/// 所有 WebView（主页面、占位页、错误页）都必须走这里：本地模式下先创建的
+/// 占位页没有 kiosk 脚本时，后续 load_url 导航不会补注入，Linux WebKit 下
+/// Ctrl+Q 会失效。
 fn with_clis_support<'a>(
     mut builder: WebViewBuilder<'a>,
     options: WebViewOptions,
 ) -> WebViewBuilder<'a> {
-    builder = builder.with_ipc_handler(handle_ipc);
+    builder = builder
+        // 关闭快捷键与监听必须覆盖 iframe：`with_initialization_script` 默认只注入主 frame。
+        .with_initialization_script_for_main_only(KIOSK_SCRIPT, false)
+        .with_ipc_handler(handle_ipc);
 
     if options.monitor {
         builder = builder
-            .with_initialization_script(monitor::script())
+            .with_initialization_script_for_main_only(monitor::script(), false)
             .with_on_page_load_handler(|event, url| {
                 let stage = match event {
                     PageLoadEvent::Started => "开始加载页面",
@@ -127,6 +159,37 @@ fn with_clis_support<'a>(
     builder
 }
 
+/// 在 Linux 上直接监听 WebKitGTK 控件的原生按键事件。
+///
+/// 页面 JS 捕获可能被输入法、iframe 注入限制或页面脚本干扰；GTK 层监听在
+/// X11 与 Wayland 下都有效，只要 WebView 收到键盘焦点就能触发退出。
+#[cfg(target_os = "linux")]
+fn install_native_shortcuts(webview: &WebView) {
+    use gtk::prelude::WidgetExt;
+    use wry::WebViewExtUnix;
+
+    let widget = webview.webview();
+    widget.connect_key_press_event(|_, event| {
+        let state = event.state();
+        let key = event.keyval();
+        let is_q = key == gtk::gdk::keys::constants::q
+            || key == gtk::gdk::keys::constants::Q
+            || key
+                .to_unicode()
+                .is_some_and(|ch| ch.eq_ignore_ascii_case(&'q'));
+        if state.contains(gtk::gdk::ModifierType::CONTROL_MASK) && is_q {
+            logging::info("收到 Ctrl+Q（GTK 原生按键），准备退出");
+            pid::request_exit();
+            gtk::glib::Propagation::Stop
+        } else {
+            gtk::glib::Propagation::Proceed
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn install_native_shortcuts(_webview: &WebView) {}
+
 /// 创建 WebView。失败时返回可读错误，由调用方决定是否展示错误页。
 pub fn create_webview(
     window: Option<&Window>,
@@ -138,7 +201,6 @@ pub fn create_webview(
 
     let builder = WebViewBuilder::new()
         .with_initialization_script("window.IS_DESKTOP = true;")
-        .with_initialization_script(KIOSK_SCRIPT)
         .with_bounds(window_rect(window))
         .with_url(url)
         .with_hotkeys_zoom(false)
@@ -146,9 +208,11 @@ pub fn create_webview(
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
     let builder = with_clis_support(builder, options);
 
-    builder
+    let view = builder
         .build(window)
-        .map_err(|err| format!("WebView 创建失败: {err}"))
+        .map_err(|err| format!("WebView 创建失败: {err}"))?;
+    install_native_shortcuts(&view);
+    Ok(view)
 }
 
 /// 创建本地服务启动期间的占位页。纯本地 HTML，不请求任何外部资源。
@@ -161,9 +225,11 @@ pub fn create_loading_webview(
         .with_bounds(window_rect(window))
         .with_html(loading_html());
     let builder = with_clis_support(builder, options);
-    builder
+    let view = builder
         .build(window)
-        .map_err(|err| format!("占位页创建失败: {err}"))
+        .map_err(|err| format!("占位页创建失败: {err}"))?;
+    install_native_shortcuts(&view);
+    Ok(view)
 }
 
 /// 创建内置错误页，避免大屏只剩黑屏。
@@ -177,9 +243,11 @@ pub fn create_error_webview(
         .with_bounds(window_rect(window))
         .with_html(error_html(message));
     let builder = with_clis_support(builder, options);
-    builder
+    let view = builder
         .build(window)
-        .map_err(|err| format!("错误页创建失败: {err}"))
+        .map_err(|err| format!("错误页创建失败: {err}"))?;
+    install_native_shortcuts(&view);
+    Ok(view)
 }
 
 fn loading_html() -> String {
@@ -294,5 +362,21 @@ mod tests {
             escape_html("<script>&\"'"),
             "&lt;script&gt;&amp;&quot;&#39;"
         );
+    }
+
+    #[test]
+    fn kiosk_script_handles_ctrl_q_quit() {
+        assert!(KIOSK_SCRIPT.contains("forward('quit')"));
+        assert!(KIOSK_SCRIPT.contains("window.ipc.postMessage(message)"));
+        assert!(KIOSK_SCRIPT.contains("event.code === 'KeyQ'"));
+        assert!(KIOSK_SCRIPT.contains("event.ctrlKey || event.metaKey"));
+    }
+
+    #[test]
+    fn kiosk_script_forwards_quit_from_iframes() {
+        assert!(KIOSK_SCRIPT.contains("__SCREEN_QUIT__"));
+        assert!(KIOSK_SCRIPT.contains("window.parent.postMessage"));
+        assert!(KIOSK_SCRIPT.contains("addEventListener('message'"));
+        assert!(KIOSK_SCRIPT.contains("__SCREEN_CLIS__"));
     }
 }

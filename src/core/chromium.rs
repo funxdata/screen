@@ -198,6 +198,20 @@ pub fn run(debug: bool, work_dir: PathBuf, url: Option<String>, static_serve: bo
     }
 
     while !pid::exit_requested() {
+        for line in crate::clis::channel::drain(&runner.work_dir) {
+            match crate::clis::channel::parse(&line) {
+                Ok(crate::clis::channel::RuntimeCommand::Quit) => {
+                    logging::info("[clis] 收到退出命令，准备退出");
+                    pid::request_exit();
+                }
+                Ok(_) => logging::warn(format!("[clis] Chromium 模式暂不支持命令: {line}")),
+                Err(err) => logging::warn(format!("[clis] 忽略无效命令 `{line}`: {err}")),
+            }
+        }
+        if pid::exit_requested() {
+            break;
+        }
+
         let now = Instant::now();
         match pid_manager.poll(now) {
             CyctronEvent::Restarted => logging::info("cyctron 已恢复"),

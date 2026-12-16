@@ -50,11 +50,13 @@ description: screen 桌面外壳的开发规范：分层边界、错误与日志
 
 - `paths`：工作目录、cyctron 查找顺序与候选名；
 - `pid`：PID 解析、原子创建、残留回收、存活判断；
-- `browser`：URL 校验、同源导航、HTML 转义；
-- `clis`：尺寸解析、`type=core` 全屏 / 设计软件小窗策略、命令通道编解码与收发、监听事件解析、子命令解析；
+- `browser`：URL 校验、同源导航、HTML 转义；退出脚本包含全 frame 转发与 `event.code === 'KeyQ'`；
+- `clis`：尺寸解析、`type=core` 全屏 / 设计软件小窗策略、命令通道编解码与收发（含 `quit`）、监听事件解析、子命令解析；
 - `main`：参数解析与默认值。
 
 窗口形态硬约束：`type=core` 的 `start` 必须全屏（clis `size` / `windowed` 被拒绝）；`design_soft` 或未声明类型默认小窗口；`debug` 始终可调窗口。调试能力不得放宽 WebView 安全约束：`--watch` 仅通过本地 IPC 上报，`eval` 通过命令通道执行，导航白名单与 `window.open` 拒绝保持不变。
+
+退出快捷键保持多通道：WebView JS 全 frame（iframe 经 `postMessage` 转发）、Linux GTK 原生 `key-press-event`、winit 键盘兜底、`screen clis quit` / `screen stop` / 信号；新增 WebView 创建路径必须经过 `browser::with_clis_support` 与 `install_native_shortcuts`。应用图标：`icons/screen.png` 为源图，`screen.ico`（Windows 资源）、`screen.icns`（macOS）、`screen_64.rgba`（运行时窗口图标），更换图标后同步重新生成。
 
 测试使用系统临时目录并清理；不要写死 `$TMPDIR`。
 

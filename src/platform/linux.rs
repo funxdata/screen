@@ -24,6 +24,7 @@ pub fn create_window(event_loop: &ActiveEventLoop, mode: WindowMode) -> Option<W
 
             let attrs = Window::default_attributes()
                 .with_title("Screen")
+                .with_window_icon(crate::platform::app_icon())
                 .with_inner_size(screen)
                 .with_position(PhysicalPosition::new(0, 0))
                 .with_decorations(false)
@@ -34,6 +35,7 @@ pub fn create_window(event_loop: &ActiveEventLoop, mode: WindowMode) -> Option<W
         WindowMode::Windowed(size) => {
             let attrs = Window::default_attributes()
                 .with_title("Screen")
+                .with_window_icon(crate::platform::app_icon())
                 .with_inner_size(LogicalSize::new(
                     size.width.max(1) as f64,
                     size.height.max(1) as f64,
