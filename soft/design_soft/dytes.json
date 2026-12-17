@@ -1,9 +1,34 @@
 {
   "author": "funxdata",
-  "description": "design_soft package",
-  "exports": {},
-  "name": "design_soft",
+  "description": "screen — 数字大屏与设计软件桌面外壳",
+  "license": "MIT",
+  "name": "screen",
+  "platform-exports": {
+    "arm": {
+      "./screen.arm": "screen.arm"
+    },
+    "linux": {
+      "./screen.bin": "screen.bin"
+    },
+    "macos": {
+      "./screen.app": "screen.app"
+    },
+    "windows": {
+      "./screen.exe": {
+        "file": "screen.exe",
+        "sha256": "cdd65ebd068d748eb640f52fb1cc2e10f3e77a9a5c8ca2400726699f3754b7fd"
+      }
+    }
+  },
   "type": "design_soft",
   "uuid": "b986aa18-965b-4d1c-ae0f-65f85736913d",
-  "version": "0.1.0"
+  "version": "1.0.17",
+  "checksums": {
+    "windows/screen.exe": {
+      "sample_bytes": 0,
+      "sampled": false,
+      "sha256": "cdd65ebd068d748eb640f52fb1cc2e10f3e77a9a5c8ca2400726699f3754b7fd",
+      "size": 2302464
+    }
+  }
 }
