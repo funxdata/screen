@@ -1,27 +1,31 @@
 {
-  "name": "screen",
-  "version": "1.0.17",
+  "author": "funxdata",
   "description": "desktop shell for digital signage",
   "keywords": [
     "screen",
     "browser",
     "window"
   ],
-  "author": "funxdata",
-  "type": "core",
   "license": "MIT",
+  "name": "screen",
   "platform-exports": {
-    "linux": {
-      "./target/release/screen": "screen.bin"
-    },
     "arm": {
       "./target/release/screen": "screen.arm"
     },
-    "windows": {
-      "./target/release/screen.exe": "screen.exe"
+    "linux": {
+      "./target/release/screen": "screen.bin"
     },
     "macos": {
       "./target/release/screen": "screen.app"
+    },
+    "windows": {
+      "./target/release/screen.exe": {
+        "file": "screen.exe",
+        "sha256": "cdd65ebd068d748eb640f52fb1cc2e10f3e77a9a5c8ca2400726699f3754b7fd"
+      }
     }
-  }
+  },
+  "type": "core",
+  "uuid": "f353a659-d51e-4e73-a032-8815de526498",
+  "version": "1.0.17"
 }
