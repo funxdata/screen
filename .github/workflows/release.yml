@@ -126,29 +126,16 @@ jobs:
         shell: bash
         run: cargo build --release --locked
 
-      - name: Prepare upload directory
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p upload manifest
-          case "${{ matrix.platform }}" in
-            linux)   cp target/release/screen upload/screen.bin ;;
-            arm)     cp target/release/screen upload/screen.arm ;;
-            windows) cp target/release/screen.exe upload/screen.exe ;;
-            macos)   cp target/release/screen upload/screen.app ;;
-          esac
-          cp dytes.json manifest/
-
       - name: Verify arm64 binary and glibc baseline
         if: matrix.platform == 'arm'
         shell: bash
         run: |
           set -euo pipefail
-          file upload/screen.arm
-          file upload/screen.arm | grep -q 'aarch64' || {
-            echo "::error::upload/screen.arm 不是 aarch64 产物"; exit 1;
+          file target/release/screen
+          file target/release/screen | grep -q 'aarch64' || {
+            echo "::error::target/release/screen 不是 aarch64 产物"; exit 1;
           }
-          max=$(readelf --version-info upload/screen.arm \
+          max=$(readelf --version-info target/release/screen \
             | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' \
             | sed 's/^GLIBC_//' | sort -V -u | tail -n1 || true)
           echo "最大 GLIBC 版本: ${max:-无}"
@@ -157,22 +144,11 @@ jobs:
             exit 1
           fi
 
-      - name: Upload binary
-        uses: shallwefootball/s3-upload-action@master
+      # 使用官方 Action：按平台内容寻址分片上传，写入导出 sha256、合并 checksums，
+      # 并更新 core/<name>/dytes.json 与 packages.json（不再手工覆盖清单）。
+      - name: Publish with dytes
+        uses: dytescn/dytes@v0.3.11
+        env:
+          DYTES_PLATFORM: ${{ matrix.platform }}
         with:
-          aws_key_id: ${{ secrets.UPYUN_API_KEY }}
-          aws_secret_access_key: ${{ secrets.UPYUN_API_SECRET }}
-          aws_bucket: ${{ secrets.UPYUN_BUCKET }}
-          source_dir: upload
-          destination_dir: core/${{ needs.prepare.outputs.name }}/${{ needs.prepare.outputs.version }}/${{ matrix.platform }}
-          endpoint: https://s3.api.upyun.com
-
-      - name: Upload manifest
-        uses: shallwefootball/s3-upload-action@master
-        with:
-          aws_key_id: ${{ secrets.UPYUN_API_KEY }}
-          aws_secret_access_key: ${{ secrets.UPYUN_API_SECRET }}
-          aws_bucket: ${{ secrets.UPYUN_BUCKET }}
-          source_dir: manifest
-          destination_dir: core/${{ needs.prepare.outputs.name }}
-          endpoint: https://s3.api.upyun.com
+          command: publish
